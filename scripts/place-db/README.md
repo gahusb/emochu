@@ -5,7 +5,7 @@
 
 | 파일 | 무엇 |
 |---|---|
-| `schema.sql` | 테이블 · 인덱스 · 변화 기록 추가 전용 트리거. 설계 이유 = `departments/engineering/reports/2026-12-16-place-db-사전준비.md` |
+| `schema.sql` | v2 — 테이블 10 · 뷰 `place_candidate`(엔진이 읽는 모양) · 변화 기록 추가 전용 트리거. 설계 이유 = `departments/engineering/reports/2026-12-16-place-db-사전준비.md` (v1 · v2 절) |
 | `docker-compose.yml` · `env.example` | NAS 컨테이너 안 — `postgres:17`, 포트 15432(LAN IP 에만) |
 | `fake-data.mjs` · `load-fake.mjs` | 외부 호출 없는 가짜 데이터 생성 · PGlite 적재 · 크기 측정 |
 
@@ -25,7 +25,7 @@ PGlite(devDependency)는 PostgreSQL 19 wasm 이다 — NAS 의 17 과 버전이 
 4. 포트 15432 가 다른 컨테이너와 겹치지 않는지 본다(루트 워크스페이스 `CLAUDE.md` 「NAS 인프라」 표에는 없다).
 5. 🔴 공유기 포트포워딩에 15432 를 **추가하지 않는다**. Synology 방화벽을 쓰면 15432 는 LAN 대역만 허용한다.
 6. `docker compose up -d` (또는 Container Manager → 프로젝트 → 이 폴더). 첫 기동 때 `schema.sql` 이 한 번 실행된다.
-7. 확인: `docker exec place-db psql -U place -d place -c '\dt'` → 테이블 7개(`place` · `place_source` · `place_text` · `place_image` · `place_barrier_free` · `place_change` · `place_signal`).
+7. 확인: `docker exec place-db psql -U place -d place -c '\dt'` → 테이블 10개(`source_catalog` · `place` · `place_source` · `source_scan` · `place_text` · `place_image` · `place_barrier_free` · `place_attribute` · `place_change` · `place_signal`) · `\dv` → 뷰 `place_candidate`.
 8. 백업: `docker exec place-db pg_dump -U place -Fc place > place-$(date +%F).dump` — 주기는 수집을 시작할 때 정한다.
 
 스키마를 고친 뒤에는 `./data` 가 이미 있으면 `schema.sql` 이 다시 돌지 않는다. 수집 전이면 `./data` 를 지우고 다시 올린다. 수집 뒤에는 변경용 SQL 을 따로 만든다(그때 마이그레이션 방식을 정한다).

@@ -10,15 +10,24 @@ const SCHEMA = fileURLToPath(new URL('./schema.sql', import.meta.url));
 
 // 적재 순서 = FK 순서
 const TABLES = [
-  ['place', 'places'], ['place_source', 'sources'], ['place_text', 'texts'], ['place_image', 'images'],
-  ['place_barrier_free', 'barrierFree'], ['place_change', 'changes'], ['place_signal', 'signals'],
+  ['source_catalog', 'catalog'], ['place', 'places'], ['place_source', 'sources'], ['source_scan', 'scans'],
+  ['place_text', 'texts'], ['place_image', 'images'], ['place_barrier_free', 'barrierFree'],
+  ['place_attribute', 'attributes'], ['place_change', 'changes'], ['place_signal', 'signals'],
 ];
 
+// 엔진이 쓰는 후보 고르기 — 뷰 place_candidate 를 지역 · 종류 · 상태로 거른다
 export const PICK_QUERY = `
-  SELECT id, name, lat, lng, hours_raw
-  FROM place
-  WHERE region_sigungu = $1 AND kind = $2 AND status = '영업 중' AND merged_into IS NULL
+  SELECT id, spot_role, name, lat, lng, hours_raw, cat3, overview, image_url
+  FROM place_candidate
+  WHERE region_sigungu = $1 AND kind = $2 AND status = '영업 중'
     AND last_checked_on >= DATE '2027-01-01' - 30`;
+
+// 대표 출처 기본 규칙(스키마 주석과 같다): tourapi.kor 가 있으면 그것, 없으면 last_seen_on 이 가장 최근인 출처
+export const SET_PRIMARY_SOURCES = `
+  UPDATE place p SET primary_source_id = s.id
+  FROM (SELECT DISTINCT ON (place_id) place_id, id FROM place_source
+        ORDER BY place_id, (source = 'tourapi.kor') DESC, last_seen_on DESC, id) s
+  WHERE s.place_id = p.id`;
 
 export async function applySchema(db) {
   await db.exec(await readFile(SCHEMA, 'utf8'));
@@ -28,15 +37,22 @@ export async function loadData(db, data, batch = 2000) {
   for (const [table, key] of TABLES) {
     const rows = data[key];
     if (!rows.length) continue;
-    const cols = Object.keys(rows[0]).join(', ');
-    const override = 'id' in rows[0] ? 'OVERRIDING SYSTEM VALUE' : '';
+    // 행마다 키가 다를 수 있다(예: 상대값 신호만 batch) — 모든 행의 키를 합친다
+    const colList = [...new Set(rows.flatMap((row) => Object.keys(row)))];
+    const cols = colList.join(', ');
+    const override = colList.includes('id') ? 'OVERRIDING SYSTEM VALUE' : '';
     for (let i = 0; i < rows.length; i += batch) {
       await db.query(
         `INSERT INTO ${table} (${cols}) ${override} SELECT ${cols} FROM jsonb_populate_recordset(NULL::${table}, $1::jsonb)`,
         [JSON.stringify(rows.slice(i, i + batch))],
       );
     }
+    // id 를 직접 넣었으면 identity 시퀀스를 따라 올린다 — 안 하면 다음 INSERT 가 PK 중복
+    if (override) await db.query(`SELECT setval(pg_get_serial_sequence('${table}', 'id'), (SELECT max(id) FROM ${table}))`);
   }
+  await db.exec(SET_PRIMARY_SOURCES);
+  // UPDATE 가 남긴 죽은 행 사본을 빼고 잰다(안 하면 place 가 두 배로 잡힌다)
+  await db.exec('VACUUM FULL place');
   await db.exec('ANALYZE');
 }
 
@@ -79,9 +95,12 @@ async function main() {
   console.log('\n| 테이블 | 행 수 | 전체 | 힙 | 인덱스 | TOAST | 행당 |');
   console.log('|---|---|---|---|---|---|---|');
   const kb = (b) => `${(b / 1024).toFixed(0)} KB`;
+  let sum = 0;
   for (const m of await measure(db)) {
+    sum += m.total;
     console.log(`| ${m.table} | ${m.rows} | ${kb(m.total)} | ${kb(m.heap)} | ${kb(m.indexes)} | ${kb(m.toast)} | ${m.perRow} B |`);
   }
+  console.log(`| 합계 | | ${kb(sum)} | | | | |`);
 
   const region = data.places[0].region_sigungu;
   console.log(`\n핵심 조회 계획 (지역 ${region} · 음식점 · 영업 중):\n${await explainPick(db, region)}`);
