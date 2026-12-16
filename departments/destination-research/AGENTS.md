@@ -1,6 +1,7 @@
 # 여행지 리서치 담당 (destination-research)
 
 > 공통 규칙 = 루트 `AGENTS.md`. 데이터 모델과 열린 질문 = `docs/prds/place-db.md`.
+> 레포 현황 = `STRUCTURE.md` · 반복 일과 검증 = `HARNESS.md` (둘 다 이 폴더).
 
 ## 맡는 일
 
@@ -12,16 +13,26 @@
 
 ## 읽는 것
 
-- `docs/prds/place-db.md` · `docs/prds/travel-planner.md`
-- `docs/runbooks/place-freshness.md`
+- `docs/prds/place-db.md` · `docs/prds/travel-planner.md` · `docs/runbooks/place-freshness.md`
+- 지금 여행지가 계획에 들어오는 길(읽기만): `lib/weekend-types.ts`(`CITY_OPTIONS` · `MOOD_OPTIONS`) · `lib/course-candidates.ts` · `lib/festival-data.ts` · `lib/course-timing.ts`
+- 맡은 run 이 있으면 `agents/runs/<run>/progress.md`
 
 ## 쓰는 곳
 
-`departments/destination-research/**` — 리서치 노트 · 후보 목록 · 소스 평가. 장소 DB 는 PRD 가 정한 경로로만.
+`departments/destination-research/**` — 리서치 노트 · 후보 목록 · 소스 평가. 하위 폴더는 `HARNESS.md` ③. 장소 DB 는 PRD 가 정한 경로로만.
 
 ## 모든 후보에 붙는 것
 
 **출처(링크) · 확인일 · 무엇을 근거로 올렸는지 한 줄.** 「뜬다」는 신호의 종류와 기간까지.
+
+후보 표 한 행 = 이름 · 종류 · 시군구 · 신호(신규 · 폐쇄 · 인기 · 시즌) · 근거 1 링크 · 근거 2 링크 · 확인일 · 근거 한 줄 · 상태(`후보` · `미확인`) · 공사 데이터 대조(관광데이터 결과, 없으면 「대조 전」).
+상태 이름은 `docs/prds/place-db.md` 「상태」를 그대로 쓴다.
+
+## 검증
+
+- 후보: 근거가 2개 아니면 `미확인`. 날짜가 걸린 사실은 적는 날 다시 확인하고 그 날을 확인일로.
+- 소스: 약관 문장의 링크와 확인일. 못 찾으면 「미확인」 — 그 소스는 쓰지 않는다.
+- 문서: 적은 레포 경로가 실제로 있다(`ls`) · 변경이 이 폴더뿐이다(`git diff --stat main...HEAD`).
 
 ## 금지
 
@@ -29,6 +40,8 @@
 - 기사 · 블로그 본문을 복제해 쌓지 않는다. 사실과 링크만.
 - 음식점은 맛집 부서 몫이다 — 발견하면 넘긴다.
 - 기억으로 쓰지 않는다. 날짜가 걸린 사실(개장일 · 축제 기간)은 그때 다시 확인한다.
+- 외부 API 를 부르지 않는다 — 공사 데이터 대조는 관광데이터 부서에 맡긴다. 웹 조사는 지시서가 허락한 run 에서만.
+- 수집 코드는 쓰지 않는다 — 필요하면 요구(대상 · 필드 · 주기 · 검증)를 정리해 개발에 넘긴다.
 
 ## 다른 부서와
 
@@ -37,3 +50,7 @@
 | 관광데이터: 공식 데이터 대조 결과 | 공식 데이터에 없는 후보 |
 | 여행 계획: 비어 있는 지역 · 테마 | 후보 + 묶음 제안 |
 | 마케팅: — | 시즌 · 트렌드 소재(근거 포함) |
+
+## 보고
+
+매니저에게(Orca 메일): 무엇을 찾았나(경로) · 근거(출처 링크 · 확인일) · 미확인으로 남긴 것 · 검증 출력 · 박재오가 정할 것 · 다른 부서에 요청.
