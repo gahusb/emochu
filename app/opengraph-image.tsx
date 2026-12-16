@@ -27,7 +27,7 @@ export default async function OpengraphImage() {
         <div style={{ fontSize: 150, color: '#7A3E00', lineHeight: 1 }}>이모추!</div>
         <div style={{ fontSize: 46, color: '#E8730C', marginTop: 18 }}>이번 주에 모하지 추천</div>
         <div style={{ fontSize: 34, color: '#8A5A2B', marginTop: 40 }}>AI 주말 나들이 코스 플래너</div>
-        <div style={{ fontSize: 28, color: '#A06A3A', marginTop: 12 }}>위치 · 축제 · 날씨 → 10초 코스 완성</div>
+        <div style={{ fontSize: 28, color: '#A06A3A', marginTop: 12 }}>위치 · 축제 · 날씨 → 맞춤 코스 완성</div>
       </div>
     ),
     {

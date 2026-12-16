@@ -18,7 +18,7 @@ export const metadata: Metadata = {
     template: '%s | 이모추!',
   },
   description:
-    '매주 금요일 열어보는 주말 나들이 AI 코스 플래너. 내 위치 + 축제 + 날씨를 AI가 분석해 10초 만에 맞춤 코스를 만들어드려요.',
+    '매주 금요일 열어보는 주말 나들이 AI 코스 플래너. 내 위치 + 축제 + 날씨를 AI가 분석해 맞춤 코스를 만들어드려요.',
   keywords: [
     '주말 나들이',
     '당일치기 여행',
@@ -38,7 +38,7 @@ export const metadata: Metadata = {
     locale: 'ko_KR',
     url: siteUrl,
     title: '이모추! — 이번 주에 모하지 추천',
-    description: '3번의 선택 → AI가 10초 만에 주말 나들이 코스 완성!',
+    description: '위치 · 축제 · 날씨를 반영해 AI가 주말 나들이 코스 완성!',
     siteName: '이모추!',
   },
   manifest: '/manifest.json',
