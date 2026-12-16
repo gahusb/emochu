@@ -1,8 +1,11 @@
-# 장소 DB 원장 — NAS(Synology Docker)용 Postgres 17 (ADR 0004)
+# 장소 DB 원장 — NAS(Synology Docker)용 Postgres 17 + PostGIS (ADR 0004 · C1)
 # 올리는 순서 = scripts/place-db/README.md. 비밀번호 · LAN IP 는 같은 폴더의 .env(커밋 X, env.example 참고).
 services:
   place-db:
-    image: postgres:17
+    # 태그 근거(2026-12-16 확인): https://github.com/postgis/docker-postgis — 17-3.7 = PostGIS 3.7.0, debian trixie.
+    #   *-3.5 · *-3.6 은 더 이상 갱신되지 않는다고 적혀 있다. 시험(PGlite) 쪽도 PostGIS 3.7.0.
+    # 🔴 공개 문서상 지원 아키텍처는 amd64 뿐(arm64 표기 없음) — NAS CPU 가 ARM 이면 이 이미지는 못 쓴다. 박재오 확인
+    image: postgis/postgis:17-3.7
     container_name: place-db
     restart: unless-stopped
     env_file: .env

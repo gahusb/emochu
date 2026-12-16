@@ -57,7 +57,12 @@ export function generateFakeData(n, seed = 1) {
 
   const out = {
     // tourapi.* 는 schema.sql 이 넣는다. 아래는 가짜 출처 이름
-    catalog: [{ source: 'localdata.food.general', display_name: '(가짜) 일반음식점 인허가', attribution: '(가짜) 출처 표기', url: null, license_note: null }],
+    catalog: [
+      { source: 'localdata.food.general', display_name: '(가짜) 일반음식점 인허가', attribution: '(가짜) 출처 표기', url: null, license_note: null },
+      { source: 'mois.good_price', display_name: '(가짜) 착한가격업소', attribution: '(가짜) 출처 표기', url: null, license_note: null },
+      { source: 'fake.tour_stats', display_name: '(가짜) 방문 통계', attribution: '(가짜) 출처 표기', url: null, license_note: null },
+      { source: 'fake.search_trend', display_name: '(가짜) 검색 추세', attribution: '(가짜) 출처 표기', url: null, license_note: null },
+    ],
     places: [], sources: [], scans: [], texts: [], images: [], barrierFree: [], attributes: [], changes: [], signals: [],
   };
   let sourceId = 0;

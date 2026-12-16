@@ -4,6 +4,7 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { PGlite } from '@electric-sql/pglite';
+import { postgis } from '@electric-sql/pglite-postgis';
 import { generateFakeData } from './fake-data.mjs';
 
 const SCHEMA = fileURLToPath(new URL('./schema.sql', import.meta.url));
@@ -21,6 +22,18 @@ export const PICK_QUERY = `
   FROM place_candidate
   WHERE region_sigungu = $1 AND kind = $2 AND status = '영업 중'
     AND last_checked_on >= DATE '2027-01-01' - 30`;
+
+// 엔진의 「근처」 — 출발점($1 위도, $2 경도)에서 $3 미터 안. ST_DWithin 이 place_geog_idx(GiST)를 탄다
+export const RADIUS_QUERY = `
+  SELECT id, spot_role, name, round(ST_Distance(geog, ST_MakePoint($2, $1)::geography)) AS meters
+  FROM place_candidate
+  WHERE ST_DWithin(geog, ST_MakePoint($2, $1)::geography, $3) AND kind = $4 AND status = '영업 중'
+  ORDER BY meters`;
+
+// PGlite + PostGIS(실험판 @electric-sql/pglite-postgis). NAS 는 postgis/postgis:17-3.7
+export function createDb() {
+  return new PGlite({ extensions: { postgis } });
+}
 
 // 대표 출처 기본 규칙(스키마 주석과 같다): tourapi.kor 가 있으면 그것, 없으면 last_seen_on 이 가장 최근인 출처
 export const SET_PRIMARY_SOURCES = `
@@ -77,10 +90,15 @@ export async function explainPick(db, region, kind = '음식점') {
   return rows.map((r) => r['QUERY PLAN']).join('\n');
 }
 
+export async function explainRadius(db, lat, lng, meters, kind = '음식점') {
+  const { rows } = await db.query(`EXPLAIN ${RADIUS_QUERY}`, [lat, lng, meters, kind]);
+  return rows.map((r) => r['QUERY PLAN']).join('\n');
+}
+
 async function main() {
   const n = Number(process.argv[2] ?? 10000);
   const seed = Number(process.argv[3] ?? 1);
-  const db = new PGlite();
+  const db = createDb();
   const { rows: [{ version }] } = await db.query('SELECT version()');
   console.log(version.split(' on ')[0]);
 
@@ -104,6 +122,10 @@ async function main() {
 
   const region = data.places[0].region_sigungu;
   console.log(`\n핵심 조회 계획 (지역 ${region} · 음식점 · 영업 중):\n${await explainPick(db, region)}`);
+  const { rows: [{ v }] } = await db.query('SELECT postgis_lib_version() AS v');
+  const { lat, lng } = data.places[0];
+  const { rows: near } = await db.query(RADIUS_QUERY, [lat, lng, 20000, '음식점']);
+  console.log(`\n반경 조회 (PostGIS ${v} · 장소 1 기준 20km · 음식점 · 영업 중): ${near.length}곳\n${await explainRadius(db, lat, lng, 20000)}`);
   await db.close();
 }
 
