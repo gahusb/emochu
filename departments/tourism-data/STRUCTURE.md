@@ -24,7 +24,8 @@
 | `tests/tour-api-merge.test.ts` · `tests/tour-preference-codes.test.ts` · `tests/spot-category.test.ts` · `tests/barrier-free-api.test.ts` · `tests/tour-detail-guard.test.ts` | 공식 데이터 관련 테스트 | 개발 소유 |
 
 **레포에서 확인한 사실 두 개 (2026-12-16, grep)**
-- `lib/tour-api.ts` 의 `areaCode()` · `categoryCode()` 를 **부르는 곳이 `app/` · `lib/` · `scripts/` · `tests/` 에 없다.** 지역 · 분류 코드는 정적 표(`CITY_OPTIONS` · `PREFERENCE_CAT_MAP` · `boostCat3`)로 쓴다. → 두 오퍼레이션이 폐기돼도 **런타임은 안 깨진다**. 「12개 활용」 신고와 smoke 감시에만 걸린다. `TASK.md` 의 「아직 사용 중」 · 「서비스가 곧 깨진다」 표현과 어긋난다(`HARNESS.md` ⑤).
+- `lib/tour-api.ts` 의 `areaCode()` · `categoryCode()` 를 **부르는 곳이 `app/` · `lib/` · `scripts/` · `tests/` 에 없다.** 지역 · 분류 코드는 정적 표(`CITY_OPTIONS` · `PREFERENCE_CAT_MAP` · `boostCat3`)로 쓴다. → 두 **코드조회 기능**이 폐기돼도 런타임은 안 깨진다. 「12개 활용」 신고와 smoke 감시에만 걸린다.
+  - 🔴 **정정 2026-12-16**: 운영 호출이 보내는 **요청 파라미터** `areaCode` · `sigunguCode` · `cat1~3` 도 공사 페이지에 「삭제예정」(법정동 · 분류체계 코드로 대체)으로 표시돼 있다 — 이쪽은 런타임 위험이다. `reports/2026-12-16-place-db-v2-공사출처-규칙.md` 맨 위. `TASK.md` 의 「아직 사용 중」 · 「서비스가 곧 깨진다」 표현과 어긋난다(`HARNESS.md` ⑤).
 - `loops/tourapi-watch/PROGRESS.md` 「Open Items」 · 「Blockers」 가 9/9 상태(11개 미확인)로 남아 「Last Run 9/21 PASS 11」과 어긋난다.
 
 ## ② 앞으로의 방향 — 이 부서가 맡게 될 것
