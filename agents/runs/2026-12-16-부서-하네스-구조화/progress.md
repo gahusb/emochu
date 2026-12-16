@@ -49,7 +49,8 @@
 
 ## 모은 요청 — 합친 뒤 배정
 
-- 🔴 재심사 관련(12/21 전 판단): 메타·OG 「10초 · 3번」 오기(marketing 발견 → design 수정) · 재심사 대응 5번 범위(design · engineering)
+- 🔴 재심사 관련(12/21 전 판단): ~~메타·OG 「10초 · 3번」 오기~~ → **12/16 박재오 결정·배정 → (design) `dept/design/meta-copy-fix`, 메일 `msg_29838ca426f7`** — 대상 `app/layout.tsx:21` · `:41` · `app/opengraph-image.tsx:30` 세 줄만, 시간 수치·단계 수 쓰지 않음, 「매주 금요일」 유지, `npm ci` + 게이트 GREEN 후 merge_ready → **merge_ready `669ec68` 매니저 검증 통과**: diff `app/layout.tsx` · `app/opengraph-image.tsx` 3줄뿐, 브랜치에 「10초 · 3번의 선택」 잔여 0(`git grep`), 게이트 리포트(design 자리 `green-2026-12-16-2129.md`) GREEN 570 확인, design 보고: `/opengraph-image` 200 PNG 한 줄 · HTML 메타 새 문구. → **12/16 박재오 승인 · `c7488a0` 으로 병합 · push · production READY. 운영 확인: `https://emochu.vercel.app/` 의 `description` · `og:description` 새 문구, 「10초」 0건, `/opengraph-image` 200 PNG** ✅ · 재심사 대응 5번 범위(design · engineering)
+- push `3602757` → Vercel production `dpl_Emk1FRh9WQaqYQMX22t5oRHK1F1u` READY (12/16)
 - 장소 DB 속성 합의: trip-planning 목록 → tourism-data 공식 필드 · food · destination-research 소스 필드 → engineering 스키마 (place-db 1·3·4·5)
 - 하네스 정리: `loops/tourapi-watch` 문구 · PROGRESS(tourism-data) · `loops/release-green/PROGRESS.md` 561 → 570(engineering) · `.claude/agents/*.md` 보강 4건(food · trip-planning · marketing · design) · 루트 쓰는 곳 표(design · engineering · design 칸 확장)
 - 재심사 뒤: 카페 판정 일원화 · 이동 지식 형식 · `auditCourse` 조건 반영 축 · 24조건 v2 재측정 · `000_baseline.sql`
