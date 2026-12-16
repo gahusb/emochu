@@ -10,7 +10,7 @@
 | [상가(상권)정보](sbiz-store-info.md) | 신규 · 폐업(보조) | API · 파일 | 「제한 없음」 · 출처 표기 🟡 | API 실시간 · 파일 분기 | 무료 | 국세청 · 카드사 | `bizesId` | **쓸 수 있음** | (destination-research) |
 | [식품안심업소(위생등급)](mfds-safe-restaurant.md) | 품질 속성 | API | 「제한 없음」 · 출처 표기 🟡 | 실시간(표기) | 무료 | 식약처 지정 | 🟡 | **조건부** | — |
 | [착한가격업소](mois-good-price.md) | 가격 속성 | 파일 | 「제한 없음」 · 출처 표기 🟡 | 분기 | 무료 | 지자체 지정 | 없음 | **조건부** | — |
-| [카카오 로컬](kakao-local.md) | 검색되나 | API | 캐시 · 복사 · 제공 금지(운영정책 5조 20·30호) | 실시간 | 일 10만 무료, 이후 2원/건 | 🟡 | `id` | **불가** | (destination-research) |
+| [카카오 로컬](kakao-local.md) | 검색되나 | API | 사용자 환경 개선 외 목적의 캐시 · 최신으로 유지 안 하는 캐시 금지(운영정책 5조 20호), 사전 승낙 없는 복사 · 제공 금지(30호) → DB 적재 · 비교 불가 | 실시간 | 일 10만 무료, 이후 2원/건 | 🟡 | `id` | **불가** | (destination-research) |
 | [네이버 지역 검색](naver-local-search.md) | 검색되나 | API | 🟡 미확인(약관 못 엶) | 🟡 | 하루 2.5만 | 🟡 | 없음 | **불가**(기능) | (destination-research) |
 | [Google Places](google-places.md) | 폐업 · 신규 · 인기 | API | 캐시 · 이름·주소 저장 금지, 비구글 지도 금지(3.2.3) · place_id 만 저장 허용 · 출처 표기 의무 | 호출 시점 | Pro 월 5천 무료, 이후 $17/1천 | 🟡 한국 커버리지 | `place_id` | **불가**(지금 구조) | (destination-research) |
 | [네이버 데이터랩 검색어 트렌드](naver-datalab-search-trend.md) | 인기 | API | 🟡 미확인(약관 못 엶) | 일 · 주 · 월 | 하루 1천 | 검색량 상대값 | 해당 없음(키워드) | **미확인** | (destination-research) |
