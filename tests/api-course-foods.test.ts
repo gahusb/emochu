@@ -23,7 +23,7 @@ vi.mock('@/lib/tour-api', async importOriginal => ({
 vi.mock('@/lib/weekend-ai', async importOriginal => {
   const real = await importOriginal<typeof import('@/lib/weekend-ai')>();
   return { ...real, generateCourse: async (input: import('@/lib/weekend-ai').CourseGenerationInput) => {
-    mocks.inputs.push({ prompt: real.buildUserMessage(input), candidates: input.candidates, repairCandidates: input.repairCandidates });
+    mocks.inputs.push({ prompt: real.buildUserMessage(input), candidates: input.candidates, repairCandidates: input.repairCandidates, foodPool: input.foodPool, variant: input.variant });
     return { ...real.generateFallbackCourse(input.candidates, input.duration, input.departure, input.stays), generationMode: 'ai' };
   } };
 });
@@ -66,7 +66,9 @@ describe('장소 DB 와 코스 생성', () => {
     expect(mocks.foods).not.toHaveBeenCalled();
   });
   it('동작구 코스의 식사 · 카페는 모두 장소 DB 에서 나오고, DB 번호로 무장애 정보를 묻지 않는다', async () => {
-    const { course, timings } = await run(DONGJAK, '서울특별시 동작구', { accessibility: ['mobility'] });
+    const { course, timings, input } = await run(DONGJAK, '서울특별시 동작구', { accessibility: ['mobility'] });
+    expect((input as { foodPool: unknown[] }).foodPool).toHaveLength(60);            // 자리 다시 고르기에 쓸 가게가 최종 단계까지 간다
+    expect(input).toMatchObject({ variant: 'a' });
     const meals = course.stops.filter((s: { contentTypeId: string }) => s.contentTypeId === '39');
     expect(meals.length).toBeGreaterThanOrEqual(3);
     expect(meals.every((s: { source: string; dbPlace?: { reasons: string[] } }) => s.source === 'placedb' && s.dbPlace!.reasons.length > 0)).toBe(true);

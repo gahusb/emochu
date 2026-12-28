@@ -21,7 +21,7 @@ const valid = (c: ScoredSpot) => Number.isFinite(c.latitude) && Number.isFinite(
 const available = (c: ScoredSpot, day: number, dates: string[]) => valid(c) && !c.closedWeekdays?.includes(new Date(`${dates[day - 1]}T00:00:00Z`).getUTCDay());
 const coverage = (c: ScoredSpot | undefined, input: CourseGenerationInput) => input.accessibility?.filter(n => c?.barrierFree?.[n] === true).length ?? 0;
 const preservesCoverage = (old: ScoredSpot | undefined, next: ScoredSpot, input: CourseGenerationInput) => input.accessibility?.every(n => old?.barrierFree?.[n] !== true || next.barrierFree?.[n] === true) ?? true;
-const cleanStop = (c: ScoredSpot, base: Partial<CourseStop>, description: string): CourseStop => {
+export const cleanStop = (c: ScoredSpot, base: Partial<CourseStop>, description: string): CourseStop => {
   const stop: CourseStop = { order: 0, day: 1, timeStart: '12:00', durationMin: 60, ...base, contentId: c.contentId, title: c.title, latitude: c.latitude, longitude: c.longitude, isFestival: false, description, tip: '', hook: undefined, whyNow: undefined };
   crossValidateContentIds([stop], [c], [], []);
   return stop;

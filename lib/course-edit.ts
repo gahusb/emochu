@@ -87,7 +87,7 @@ export interface AlternativeSpot {
   imageUrl?: string;
   /** 원래 장소로부터의 거리(km). 동선이 얼마나 틀어지는지 보여준다. */
   detourKm: number;
-  /** 장소 DB 에 있는 가게면 붙는다. 거리 문장은 바꾸려는 자리에서 잰 값이다. */
+  /** 장소 DB 에 있는 가게면 붙는다. 거리는 detourKm 으로만 말한다. */
   dbPlace?: DbPlace;
 }
 
@@ -165,8 +165,8 @@ export async function findAlternatives(
     addr1: spot.addr1,
     latitude: spot.latitude, longitude: spot.longitude,
     imageUrl: spot.firstImage,
-    detourKm: Math.round(haversineKm(here.lat, here.lng, spot.latitude, spot.longitude) * 10) / 10,
-    ...(spot.db ? { dbPlace: toDbPlace({ ...spot, db: spot.db }, { name: target.title, ...here }, { companion: trip.companion, dates }) } : {}),
+    detourKm: Math.round(haversineKm(here.lat, here.lng, spot.latitude, spot.longitude) * 100) / 100,
+    ...(spot.db ? { dbPlace: toDbPlace({ ...spot, db: spot.db }, { companion: trip.companion, dates }) } : {}),
   });
 
   let spots = found;

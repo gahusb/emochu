@@ -17,7 +17,7 @@ export interface FoodPlace {
   source_as_of: string;
   tour_content_id: string | null;
   licensed_on: string | null;
-  attributes: Record<string, { value: string; validTo?: string }>;
+  attributes: Record<string, { value: string; validFrom?: string; validTo?: string }>;
 }
 
 const COLUMNS = 'id, name, address, lat, lng, spot_role, status, last_checked_on, category, source_name, source_as_of, tour_content_id, licensed_on, attributes';

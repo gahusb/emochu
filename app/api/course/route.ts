@@ -32,6 +32,7 @@ import {
   buildKakaoNaviUrl,
   haversineKm,
   type CourseGenerationInput,
+  type ScoredSpot,
 } from '@/lib/weekend-ai';
 import type {
   CourseRequest,
@@ -329,8 +330,15 @@ export async function POST(request: NextRequest) {
       req.saju?.todayElement,
     ));
 
+    // 🔑 코스는 **한 번에 하나만** 만든다.
+    //    예전에는 A/B 를 항상 병렬로 만들어 요청당 Gemini 호출이 정확히 2회였다.
+    //    실측(2026-08-31)으로 B 를 본 사람보다 안 본 사람이 훨씬 많을 구조인데
+    //    비용은 전원에게 2배로 나갔다. 이제 B 는 「다른 코스도 볼래요」를 누른 사람만 만든다.
+    const primaryVariant: 'a' | 'b' = alternativeFor ? 'b' : 'a';
+
     // 2.5. 식사 · 카페 자리를 장소 DB 로 고른다. 동작구와 관계없는 코스는 ranked 가 그대로 돌아온다.
     let repairCandidates = candidates;
+    let foodPool: ScoredSpot[] = [];
     if (foodPlacesPromise) {
       const places = await timer.track('foods', () => foodPlacesPromise);
       try {
@@ -338,9 +346,9 @@ export async function POST(request: NextRequest) {
           const selected = selectWithFoodPlaces({
             ranked, candidates, places, departure: req, weather,
             preferences: req.preferences, companion: req.companion, duration: req.duration,
-            feeling: req.feeling, visitDay: req.visitDay, todayElement: req.saju?.todayElement,
+            feeling: req.feeling, visitDay: req.visitDay, todayElement: req.saju?.todayElement, variant: primaryVariant,
           });
-          ({ candidates: ranked, repairCandidates } = selected);
+          ({ candidates: ranked, repairCandidates, foodPool } = selected);
           console.info(`[이모추API] 장소 DB 식사 자리: ${selected.note}`);
         }
         timer.note('foodDb', places ? 'used' : 'unavailable');
@@ -388,6 +396,8 @@ export async function POST(request: NextRequest) {
       feeling: req.feeling,
       candidates: ranked2,
       repairCandidates,
+      foodPool,
+      variant: primaryVariant,
       festivals,
       stays,
       weather,
@@ -395,12 +405,6 @@ export async function POST(request: NextRequest) {
       visitDay: req.visitDay,
       accessibility: req.accessibility,
     };
-
-    // 🔑 코스는 **한 번에 하나만** 만든다.
-    //    예전에는 A/B 를 항상 병렬로 만들어 요청당 Gemini 호출이 정확히 2회였다.
-    //    실측(2026-08-31)으로 B 를 본 사람보다 안 본 사람이 훨씬 많을 구조인데
-    //    비용은 전원에게 2배로 나갔다. 이제 B 는 「다른 코스도 볼래요」를 누른 사람만 만든다.
-    const primaryVariant: 'a' | 'b' = alternativeFor ? 'b' : 'a';
 
     // 전체 요청 60초 중 수집에 쓴 시간을 제외하고 DB 저장 여유 7초를 남긴다.
     // SDK 요청도 취소하므로 Promise.race 패자에서 재시도·추가 과금이 이어지지 않는다.
