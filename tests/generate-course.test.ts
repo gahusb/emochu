@@ -141,6 +141,18 @@ describe('모델 체인 시간 예산 (2026-09-21 실측 반영)', () => {
     expect(result.generationMode).toBe('ai');
   });
 
+  it('구성을 고치다가 503 이 나면 이미 만든 코스를 바로 낸다 — 기다리거나 더 부르지 않는다', async () => {
+    vi.stubEnv('COURSE_COMPOSITION_RETRY', 'true');
+    generateContent.mockResolvedValueOnce({ response: { text: () => JSON.stringify({
+      title: '첫 유효 코스', summary: '식사 슬롯은 부족한 일정', stops: [{ contentId: '1', title: '장소1', timeStart: '10:00', durationMin: 60, latitude: 37.5, longitude: 127 }],
+    }) } }).mockRejectedValue(overloaded());
+    const startedAt = Date.now();
+    const result = await generateCourse(baseInput());
+    expect(generateContent).toHaveBeenCalledTimes(3);
+    expect(Date.now() - startedAt).toBeLessThan(1_000);
+    expect(result).toMatchObject({ title: '첫 유효 코스', generationMode: 'ai' });
+  });
+
   it('마지막 모델에는 남은 예산을 몰아준다 — 앞 모델은 짧게', async () => {
     generateContent
       .mockRejectedValueOnce(overloaded())

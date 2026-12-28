@@ -109,7 +109,7 @@ AI 가 장소 DB 번호(`db:123`)를 바꾸지 않고 돌려주는지 본다. �
 npx vitest run --config scripts/db-id.config.ts
 ```
 
-**평소 순서로** 실제로 부른다. 요청은 최대 2번이다.
+**평소 순서로** 실제로 부른다. 요청은 최대 4번이다.
 
 ```powershell
 $env:GEMINI_API_KEY = Read-Host "Gemini 키"
@@ -118,7 +118,7 @@ npx vitest run --config scripts/db-id.config.ts
 Remove-Item Env:GEMINI_API_KEY, Env:EMOCHU_DB_ID_LIVE
 ```
 
-**예비 모델만** 부른다. 첫 모델 요청은 보내지 않고 이 PC 에서 503 으로 처리하므로 실제 요청은 최대 1번이다.
+**예비 모델만** 부른다. 첫 모델 요청은 보내지 않고 이 PC 에서 503 으로 처리하므로 실제 요청은 최대 2번이다.
 
 ```powershell
 $env:GEMINI_API_KEY = Read-Host "Gemini 키"
@@ -131,6 +131,7 @@ Remove-Item Env:GEMINI_API_KEY, Env:EMOCHU_DB_ID_LIVE, Env:EMOCHU_DB_ID_BACKUP
 `EMOCHU_DB_ID_LIVE` 를 빼면 예비 모델 방식도 가짜 응답으로 돌려 볼 수 있다.
 
 - 응답을 한 번 받으면 더 부르지 않는다. 첫 모델이 오류를 내거나 12초 안에 답하지 않으면 예비 모델로 넘어간다.
+- 예비 모델까지 503 으로 끝나면 2~3초 쉬고 503 을 준 모델만 한 번씩 더 부른다. 503 도 호출 한도에 들어간다.
 - `답한모델` 이 확인하려던 모델인지 본다. `요청` 에는 모델마다 결과와 걸린 시간이 나온다.
 - `AI가쓴글` 은 AI 가 쓴 제목 · 요약 · 장소별 설명을 고치지 않은 것이다. 예비 모델의 글이 쓸 만한지 여기서 본다.
 - `방식` 이 `실제 Gemini`, `바뀐번호` 가 `[]`, `돌아온DB번호` 가 1 이상이고 `1 passed` 면 통과다.

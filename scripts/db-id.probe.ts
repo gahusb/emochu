@@ -1,6 +1,6 @@
 // AI 가 장소 DB 번호('db:123')를 그대로 돌려주는지 한 번 본다.
 // 원장 사본만 읽고 Supabase · 관광 API 는 부르지 않는다. EMOCHU_DB_ID_LIVE=1 일 때만 Gemini 를 부른다(유료).
-// EMOCHU_DB_ID_BACKUP=1 이면 첫 모델 요청은 보내지 않고 여기서 503 을 돌려줘, 예비 모델만 시험한다.
+// EMOCHU_DB_ID_BACKUP=1 이면 첫 모델로 가는 요청은 몇 번째든 보내지 않고 여기서 503 을 돌려줘, 예비 모델만 시험한다.
 import { cpSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -30,11 +30,13 @@ async function readCopy(): Promise<FoodPlace[]> {
 function watchFetch(fake: () => object) {
   const real = globalThis.fetch;
   const seen = { requests: [] as string[], answeredBy: '', text: '', ids: [] as string[], usage: undefined as unknown };
+  let primary: string | undefined;
   globalThis.fetch = async (url, init) => {
     if (new URL(String(url)).hostname !== 'generativelanguage.googleapis.com') throw new Error('이 확인에서는 Gemini 밖의 주소를 부르지 않는다');
     if (seen.answeredBy) throw new Error('이미 한 번 응답을 받았다');
     const model = /models\/([^:]+):/.exec(String(url))?.[1] ?? '?', at = Date.now();
-    if (backupOnly && !seen.requests.length) {
+    primary ??= model;
+    if (backupOnly && model === primary) {
       seen.requests.push(`${model}: 보내지 않음(여기서 503)`);
       return Response.json({ error: { code: 503, message: '예비 모델 시험', status: 'UNAVAILABLE' } }, { status: 503, statusText: 'Service Unavailable' });
     }

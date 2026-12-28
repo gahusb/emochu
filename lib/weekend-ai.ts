@@ -1331,6 +1331,10 @@ export async function generateCourse(
   //    그 모델은 같은 크기 요청에 48.6초가 걸렸다 → 25초 타임아웃 → 전 모델 실패 → 폴백.
   //    고친 것 두 가지: ① 503 은 재시도하지 않고 즉시 다음 모델 ② 호출 상한을 **남은 예산에서**
   //    계산해 앞 모델은 짧게, 마지막 모델은 남은 걸 다 쓰게 한다.
+  // 🔄 2026-12-29 에 503 재시도를 다시 넣었다. 그날 두 모델이 11초 만에 모두 503 을 주어 49초를 남기고 규칙 코스로 갔다.
+  //    9/21 과 다른 점: 모델 사이에서는 여전히 기다리지 않고, **마지막 모델까지 503 으로 끝난 뒤에만** 2~3초 쉬고
+  //    503 을 준 모델만 한 바퀴 더 부른다. 그래서 마지막 모델의 시간을 빼앗지 않는다.
+  //    503 도 호출 한도에 들어가므로 두 바퀴가 끝이다(코스 하나에 최대 2번 늘어난다).
   const budgetMs = input.budgetMs ?? 50_000;
   const RESERVE_MS = 2_000;        // 응답 파싱·검증에 남겨 둘 여유
   const EARLY_CALL_MS = 12_000;    // 앞 모델: 살아 있으면 이 안에 답한다(8/19 벤치 16.9s 의 절반 수준)
@@ -1338,8 +1342,11 @@ export async function generateCourse(
   const MIN_CALL_MS = 6_000;       // 이보다 적게 남았으면 부르지 않는다 — 어차피 못 끝낸다
   const remainingMs = () => budgetMs - (Date.now() - startedAt);
   const lastModelId = models[models.length - 1]?.id;
+  const queue: (typeof models)[number][] = [...models]; // 두 번째 바퀴는 이 뒤에 이어 붙인다
+  const busy: typeof queue = [];                        // 503 을 준 모델
 
-  for (const { id: modelId, maxTokens, temp, thinkingBudget } of models) {
+  for (const entry of queue) {
+    const { id: modelId, maxTokens, temp, thinkingBudget } = entry;
     // 최대 2회 시도 (JSON 파싱 실패 시 1회 재시도)
     for (let attempt = 0; attempt < 2; attempt++) {
       if (input.signal?.aborted) return fallback();
@@ -1463,12 +1470,13 @@ export async function generateCourse(
           break;
         }
 
-        // 서버 과부하 (503) → **재시도하지 않고 바로 다음 모델**.
+        // 서버 과부하 (503) → **여기서는 재시도하지 않고 바로 다음 모델**. 모두 실패한 뒤의 재시도는 반복문 끝에 있다.
         // 🔴 예전엔 3초 대기 후 같은 모델을 다시 불렀다. 2026-09-21 실측에서 그 재시도는
         //    100% 또 503 이었고(모델 단위 용량 문제라 3초로 풀리지 않는다), 모델당 약 10초를
         //    버려 마지막 모델이 굶었다. 기다릴 시간에 다음 모델을 부르는 편이 낫다.
         if (msg.includes('503') || msg.includes('Service Unavailable') || msg.includes('high demand')) {
           console.warn(`[이모추AI] ${modelId} 서버 과부하(503) → 재시도 없이 다음 모델 (남은 예산 ${remainingMs()}ms)`);
+          busy.push(entry);
           break;
         }
 
@@ -1480,6 +1488,19 @@ export async function generateCourse(
         // 기타 에러 → 다음 모델로
         break;
       }
+    }
+
+    // 첫 바퀴의 마지막 모델이 503 으로 끝났으면 잠깐 쉬고 503 을 준 모델만 한 바퀴 더.
+    // 구성 재생성 중이었다면 이미 쓸 코스(bestCourse)가 있으니 기다리지 않는다.
+    if (queue.length === models.length && entry === queue[queue.length - 1] && busy[busy.length - 1] === entry && !bestCourse) {
+      const waitMs = 2_000 + Math.random() * 1_000;
+      if (remainingMs() - RESERVE_MS - waitMs < MIN_CALL_MS) break;
+      console.warn(`[이모추AI] 마지막 모델까지 503 → ${Math.round(waitMs)}ms 뒤 한 바퀴 더: ${busy.map(m => m.id).join(', ')}`);
+      await new Promise<void>(resolve => {
+        const timer = setTimeout(resolve, waitMs);
+        input.signal?.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
+      });
+      queue.push(...busy);
     }
   }
 
