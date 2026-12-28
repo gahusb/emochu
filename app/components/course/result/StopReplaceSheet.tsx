@@ -66,22 +66,24 @@ export default function StopReplaceSheet({
 
   useEffect(() => {
     let cancelled = false;
+    // AbortSignal.any 는 iOS 17.4 이전 Safari 에 없다.
     const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15_000);
     (async () => {
       try {
         const res = await fetch(`/api/course/${slug}/alternatives?order=${order}`, {
           headers: { 'x-edit-token': editToken },
-          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]),
+          signal: controller.signal,
         });
         const json = await res.json();
         if (cancelled) return;
         if (!res.ok) throw new Error(json.error ?? '주변 장소를 불러오지 못했어요.');
         setItems(json.alternatives as AlternativeSpot[]);
       } catch (err) {
-        if (!cancelled) setError(err instanceof Error ? err.message : '주변 장소를 불러오지 못했어요.');
+        if (!cancelled) setError(err instanceof Error && !controller.signal.aborted ? err.message : '주변 장소를 불러오지 못했어요.');
       }
     })();
-    return () => { cancelled = true; controller.abort(); };
+    return () => { cancelled = true; clearTimeout(timer); controller.abort(); };
   }, [slug, order, editToken]);
 
   const handlePick = async (contentId: string) => {

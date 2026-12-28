@@ -30,15 +30,18 @@ export default function FoodPageShell() {
   useEffect(() => { if (spot) listHead.current?.scrollIntoView({ block: 'nearest' }); }, [spot]);
 
   useEffect(() => {
+    // AbortSignal.any 는 iOS 17.4 이전 Safari 에 없다.
     const controller = new AbortController();
-    fetch('/api/food-places', { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]) })
+    let left = false;
+    const timer = setTimeout(() => controller.abort(), 15_000);
+    fetch('/api/food-places', { signal: controller.signal })
       .then((res) => { if (!res.ok) throw new Error('FOOD_UNAVAILABLE'); return res.json(); })
       .then((json: FoodMapResponse) => {
         if (!Array.isArray(json?.places) || !json.places.length) throw new Error('FOOD_UNAVAILABLE');
         setData(json);
       })
-      .catch(() => { if (!controller.signal.aborted) setError(true); });
-    return () => controller.abort();
+      .catch(() => { if (!left) setError(true); });
+    return () => { left = true; clearTimeout(timer); controller.abort(); };
   }, [retry]);
 
   const places = useMemo(() => data?.places ?? [], [data]);
