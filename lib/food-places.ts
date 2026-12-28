@@ -14,13 +14,15 @@ export interface FoodPlace {
   last_checked_on: string | null;
   category: string | null;
   source_name: string;
+  /** 출처 표기 문구 */
+  source_attribution: string;
   source_as_of: string;
   tour_content_id: string | null;
   licensed_on: string | null;
   attributes: Record<string, { value: string; validFrom?: string; validTo?: string }>;
 }
 
-const COLUMNS = 'id, name, address, lat, lng, spot_role, status, last_checked_on, category, source_name, source_as_of, tour_content_id, licensed_on, attributes';
+const COLUMNS = 'id, name, address, lat, lng, spot_role, status, last_checked_on, category, source_name, source_attribution, source_as_of, tour_content_id, licensed_on, attributes';
 const PAGE = 1000;               // Supabase 가 한 번에 주는 기본 상한
 const TTL_MS = 10 * 60_000;      // 표를 비워 되돌리면 길어도 이만큼 뒤에 지금 방식으로 돌아간다
 const TIMEOUT_MS = 4_000;

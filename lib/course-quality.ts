@@ -10,7 +10,7 @@ import { repairFestivalDurations, repairFestivalSessions } from './course-festiv
 import { repairTimeBudget } from './course-budget';
 import { stopHoursStatus } from './course-hours';
 import { courseHoursCounts } from './course-hours-summary';
-import { refreshDistanceReasons, reseatFoods, toDbPlace } from './food-recommend';
+import { mentionsShop, refreshDistanceReasons, reseatFoods, toDbPlace } from './food-recommend';
 
 import { minutes, repairSchedule, scheduleWarnings } from './course-timing';
 export { repairSchedule, scheduleWarnings } from './course-timing';
@@ -78,7 +78,7 @@ export function finalizeCourse(course: CourseData, input: CourseGenerationInput,
     adjustments = adjustments.map(a => ({ ...a, contentId: next.get(a.contentId) ?? a.contentId }));
     // 코스에서 사라진 가게를 말하는 글을 남기지 않는다.
     const gone = reseated.map(r => r.previousTitle).filter(name => !stops.some(s => s.title === name));
-    const mentions = (text?: string) => Boolean(text) && gone.some(name => text!.includes(name));
+    const mentions = (text?: string) => gone.some(name => mentionsShop(text ?? '', name));
     if (mentions(course.summary)) course.summary = ADJUSTED_SUMMARY;
     if (mentions(course.storyArc)) course.storyArc = undefined;
     if (mentions(course.tip)) course.tip = '';

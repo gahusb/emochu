@@ -4,7 +4,8 @@
 > 장소 DB 원장(이 PC 의 `.place-db/main`)을 서비스가 읽는 표로 복사한다. 원장이 정본이고 표는 사본이다.
 > 이 표에 문제가 생겨도 코스 생성은 멈추지 않는다. 표가 없거나 비면 지금처럼 공사 후보로 만든다.
 
-처음 한 번은 1 → 2 → 3 → 4 순서로 한다. 다음부터는 원장을 점검한 뒤 2 → 3 → 4 만 한다.
+1번은 끝났다(2026-12-28 운영에 적용, 0행). 2 → 3 → 4 순서로 한다. 다음부터도 원장을 점검한 뒤 2 → 3 → 4 를 한다.
+이미 적용한 `018` 파일은 고치지 않는다. 표를 바꿔야 하면 `019` 를 새로 만든다.
 
 ## 준비 — 터미널 하나를 열고 끝까지 같은 창에서 한다
 
@@ -20,7 +21,9 @@ $env:SUPABASE_SERVICE_ROLE_KEY = Read-Host "service_role 키"
 - `<프로젝트 ref>` 는 Supabase 대시보드에서 **emochu 운영 프로젝트**를 연 주소 `supabase.com/dashboard/project/` 뒤의 20자다. `.env.local` 에서 복사하지 않는다. 옛 프로젝트를 가리킨 적이 있다.
 - 키는 같은 프로젝트의 Settings → API Keys 에 있다. `Read-Host` 로 넣으면 명령 기록에 남지 않는다. 파일이나 채팅에 붙여 넣지 않는다.
 
-## 1. 표 만들기 (처음 한 번)
+## 1. 표 만들기 — 끝남 (2026-12-28)
+
+다른 프로젝트에 새로 만들 때만 다시 한다.
 
 1. 대시보드에서 **주소의 ref 가 위와 같은지** 보고 SQL Editor 를 연다.
 2. `supabase/migrations/018_food_places.sql` 전체를 붙여 넣고 한 번에 실행한다.
@@ -89,7 +92,7 @@ SELECT has_table_privilege('anon', 'public.wk_food_places', 'SELECT') AS anon_�
 
 | 하고 싶은 것 | 방법 |
 |---|---|
-| 추천에서 바로 빼기(표는 남김) | SQL Editor 에서 `TRUNCATE public.wk_food_places;` — 배포 없이 지금 방식으로 돌아간다. 서버가 읽은 내용을 10분 동안 기억하므로 최대 10분 걸린다 |
+| 추천에서 바로 빼기(표는 남김) | SQL Editor 에서 `TRUNCATE public.wk_food_places;` — 배포 없이 지금 방식으로 돌아간다. 서버가 읽은 내용을 10분 동안 기억하므로 최대 10분 걸린다. 먹을 곳 지도 탭도 비며 최대 12분 걸린다 |
 | 다시 켜기 | 2 → 3 |
 | 원장을 잃었을 때 | `$HOME\emochu-place-db` 의 가장 최근 사본을 `.place-db\main` 으로 복사한다. 새로 만들지 않는다 |
 | 표까지 없애기 | `supabase/rollback/018_food_places.sql` 전체를 실행한다. 새 표와 함수만 지운다 |

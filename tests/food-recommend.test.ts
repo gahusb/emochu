@@ -25,7 +25,7 @@ const weather = { saturday: { pop: 0, summary: '맑음' }, sunday: { pop: 0, sum
 let serial = 1;
 const place = (km: number, over: Partial<FoodPlace> = {}): FoodPlace => ({
   id: serial++, name: `가게${serial}`, address: '서울특별시 동작구 상도로 1', lat: HERE.lat + km * KM, lng: HERE.lng, spot_role: 'restaurant', status: '영업 중',
-  last_checked_on: '2026-09-30', category: '백반/한정식', source_name: '소상공인시장진흥공단 상가(상권)정보', source_as_of: '2026-09-30',
+  last_checked_on: '2026-09-30', category: '백반/한정식', source_name: '소상공인시장진흥공단 상가(상권)정보', source_attribution: '출처: 소상공인시장진흥공단', source_as_of: '2026-09-30',
   tour_content_id: null, licensed_on: null, attributes: {}, ...over,
 });
 const spot = (id: string, type: number, km: number, over: Partial<ScoredSpot> = {}): ScoredSpot => ({
@@ -268,7 +268,7 @@ describe('자리 다시 고르기', () => {
     return { course, input };
   };
   const cafe = () => place(0.25, { id: 90, name: '물가찻집', spot_role: 'cafe', category: '카페' });
-  const far = () => place(1.5, { id: 50, name: '먼집' });
+  const far = (name = '먼집식당') => place(1.5, { id: 50, name });
 
   it('앞 장소에서 먼 DB 가게가 가까운 곳으로 바뀐다. 두 번 만들어도 같은 가게다. 공사 식당은 그대로다', () => {
     const places = [far(), cafe(), ...Array.from({ length: 12 }, (_, i) => place(-1.4 + i * 0.01, { id: 10 + i })), place(1.45, { id: 60 }), place(0.3, { id: 61, category: '분식' })];
@@ -302,14 +302,25 @@ describe('자리 다시 고르기', () => {
     const named = build(places, 50);
     named.course.stops.push(stop(at(named.input.foodPool!, 61), '17:00'));
     named.input.candidates.push(at(named.input.foodPool!, 61));
-    Object.assign(named.course, { summary: '먼집에서 점심을 먹는 하루' });
-    named.course.stops[2].description = '먼집에서 걸어와요';
+    Object.assign(named.course, { summary: '먼집식당에서 점심을 먹는 하루' });
+    named.course.stops[2].description = '먼집식당에서 걸어와요';
     const out = finalizeCourse(named.course, named.input, NOW);
-    expect(out.summary).not.toContain('먼집');
+    expect(out.summary).not.toContain('먼집식당');
     expect(out).toMatchObject({ storyArc: '아침부터 저녁까지', tip: '물을 챙기세요' });
     expect(out.stops[2].description).toBe('');
-    const titled = build(places, 50, '먼집에서 시작하는 토요일');
+    const titled = build(places, 50, '먼집식당에서 시작하는 토요일');
     expect(finalizeCourse(titled.course, titled.input, NOW).stops[1].contentId).toBe('db:50');
+  });
+  it.each(['만나', '만 나'])('두 글자 이하 이름(%s)은 글에서 찾지 않는다. 제목에 같은 글자가 있어도 바꾸고 글도 지우지 않는다', (name) => {
+    const { course, input } = build([far(name), cafe(), place(-1.4, { id: 10 }), place(0.3, { id: 61 })], 50, `강변에서 ${name}는 토요일`);
+    course.stops.push(stop(at(input.foodPool!, 61), '17:00'));
+    input.candidates.push(at(input.foodPool!, 61));
+    course.summary = `강변에서 ${name}는 하루`;
+    course.stops[2].description = `노을과 ${name}요`;
+    const out = finalizeCourse(course, input, NOW);
+    expect(out.stops[1].contentId).toBe('db:10');
+    expect(out.summary).toBe(`강변에서 ${name}는 하루`);
+    expect(out.stops[2].description).toBe(`노을과 ${name}요`);
   });
   it('보완해 넣은 식사의 가게가 바뀌어도 보완 안내와 기록이 남는다', () => {
     const { course, input } = build([far(), cafe(), ...Array.from({ length: 12 }, (_, i) => place(-1.4 + i * 0.01, { id: 10 + i }))], 50);

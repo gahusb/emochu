@@ -3,6 +3,7 @@
 // 배점 · 거리는 그 명세(7124d18)의 첫 제안값이다. 여기서 따로 고치지 않는다.
 import { createHash } from 'node:crypto';
 import { classifySpotRole, facilityBonus, haversineKm, roleSlots, scoreAndRankCandidates, type ScoredSpot } from './weekend-ai';
+import { attributeOn as attr } from './food-map';
 import type { FoodPlace } from './food-places';
 import { cleanStop } from './course-repair';
 import { absoluteStart, minutes, travelMinutes } from './course-timing';
@@ -85,10 +86,6 @@ const visitWindows = (role: FoodRole, duration: Duration): [number, number, numb
 const fitsHours = (spot: ScoredSpot, role: FoodRole, duration: Duration) =>
   visitWindows(role, duration).some(([from, to, stay]) => earliestOperatingStart(spot.usetime, from, to, stay));
 
-const attr = (f: FoodPlace | undefined, name: string, date: string) => {
-  const a = f?.attributes[name];
-  return a && (!a.validFrom || a.validFrom <= date) && (!a.validTo || a.validTo >= date) ? a.value : undefined;
-};
 /** 박재오가 직접 고른 목록에 있는 가게인가 */
 const isPick = (spot: ScoredSpot, date: string) => attr(spot.db, 'emochu_pick', date) === '고름';
 
@@ -276,6 +273,9 @@ export function alternativeFoods(tourFoods: ScoredSpot[], role: FoodRole, target
   return list.length ? (first ? [first, ...list.filter(r => r !== first)] : list).map(r => r.spot) : null;
 }
 
+/** 글이 그 가게를 말하는가. 두 글자 이하 이름(만나 · 주문 · 정원)은 보통 문장과 구별할 수 없어 찾지 않는다. */
+export const mentionsShop = (text: string, name: string) => name.replace(/\s/g, '').length > 2 && text.includes(name);
+
 /**
  * 자리 다시 고르기 — 순서가 정해진 뒤, 앞 장소에서 먼 DB 가게를 가까운 곳으로 바꾼다. stops 를 고치고 바뀐 것을 돌려준다.
  * 공사 번호로 들어온 식당 · 축제 · 숙소는 건드리지 않는다. 코스 제목에 이름이 나온 가게도 그대로 둔다.
@@ -286,7 +286,7 @@ export function reseatFoods(stops: CourseStop[], foodPool: ScoredSpot[], departu
   const on = picksOn(trip), day = trip.dates[0];
   for (let i = 0; i < stops.length; i++) {
     const stop = stops[i], prev = stops[i - 1], next = stops[i + 1];
-    if (!isDbOnly(stop.contentId) || (stop.role !== 'restaurant' && stop.role !== 'cafe') || courseTitle.includes(stop.title)) continue;
+    if (!isDbOnly(stop.contentId) || (stop.role !== 'restaurant' && stop.role !== 'cafe') || mentionsShop(courseTitle, stop.title)) continue;
     const role = stop.role;
     const others = stops.flatMap(s => s === stop ? [] : byId.get(s.contentId) ?? []);
     const taken = new Set(stops.flatMap(s => s === stop ? [] : [s.contentId]));
