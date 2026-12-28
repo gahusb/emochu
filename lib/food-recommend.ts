@@ -242,7 +242,7 @@ export function toDbPlace(spot: ScoredSpot & { db: FoodPlace }, from: From, trip
     category && `${db.source_name.includes('상가') ? '상가정보' : '인허가 정보'}에 ${category}${batchim && batchim !== 8 ? '으로' : '로'} 등록된 곳이에요.`,
   ].filter((r): r is string => Boolean(r)).slice(0, 2);
   return {
-    id: db.id, sourceName: db.source_name, sourceDate: db.source_as_of, lastCheckedOn: db.last_checked_on ?? undefined, reasons,
+    id: db.id, sourceName: db.source_name, sourceDate: db.source_as_of, lastCheckedOn: db.last_checked_on ?? undefined, category, reasons,
     area: db.address?.match(/(?:^|\s)([가-힣]+구)(?=\s|$)/)?.[1],
   };
 }

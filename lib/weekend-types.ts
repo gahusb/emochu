@@ -251,6 +251,8 @@ export interface DbPlace {
   sourceDate: string;
   /** 영업 상태를 마지막으로 확인한 날 YYYY-MM-DD. 없으면 「확인 필요」로 보인다. */
   lastCheckedOn?: string;
+  /** 업종 이름(예: 백반/한정식). 자료가 「기타」류라 업종을 모르면 없다. */
+  category?: string;
   /** 추천 이유 1~2개. 완성된 한국어 문장이다. */
   reasons: string[];
   /** 지도 검색에 이름과 함께 쓰는 동네(예: 동작구). 주소에서 못 읽으면 없다. */
