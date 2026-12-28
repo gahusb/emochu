@@ -111,6 +111,10 @@ export interface CourseGenerationInput {
   candidates: ScoredSpot[];
   /** AI 목록 밖의 수집된 원본 후보. 서버의 식사·동선 보완에만 사용한다. 프롬프트에는 넣지 않는다. */
   repairCandidates?: ScoredSpot[];
+  /** 장소 DB 가게 전체. 순서가 정해진 뒤 식사 · 카페 자리를 다시 고를 때만 쓴다. 프롬프트에는 넣지 않는다. */
+  foodPool?: ScoredSpot[];
+  /** 코스 종류. 두 코스가 같은 식당을 내지 않게 추첨 씨앗에 넣는다. */
+  variant?: 'a' | 'b';
   /** 접근성 요구. 미지정이면 프롬프트가 기존과 완전히 동일해진다. */
   accessibility?: AccessibilityNeed[];
   festivals: FestivalCandidate[];
@@ -744,7 +748,7 @@ ${input.stays.map((s, i) =>
   `${i + 1}. [${s.contentId}] ${s.title} | ${s.addr1} | 위도 ${s.latitude} 경도 ${s.longitude}${s.tel ? ` | ${s.tel}` : ''}`
 ).join('\n')}` : ''}
 
-${input.candidates.some(c => isDbOnly(c.contentId)) ? `⚠️ contentId 가 "db:" 로 시작하는 가게는 이름·업종·위치만 확인됐습니다. contentId 는 "db:" 까지 그대로 쓰고, 맛·인기·분위기·메뉴를 지어내지 마세요. 코스 제목·요약에서도 이 가게를 맛집이라고 부르지 마세요.
+${input.candidates.some(c => isDbOnly(c.contentId)) ? `⚠️ contentId 가 "db:" 로 시작하는 가게는 이름·업종·위치만 확인됐습니다. contentId 는 "db:" 까지 그대로 쓰고, 맛·인기·분위기·메뉴를 지어내지 마세요. 코스 제목·요약에서도 이 가게를 맛집이라고 부르지 마세요. "db:" 가게의 이름은 title · summary · storyArc · tip 과 다른 장소의 글에 쓰지 마세요. 순서가 정해진 뒤 가까운 가게로 바뀔 수 있습니다.
 
 ` : ''}위 조건과 후보를 기반으로 최적의 코스를 JSON으로 만들어주세요.`;
 }

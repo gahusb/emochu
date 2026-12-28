@@ -18,7 +18,7 @@ import { classifySpotRole, haversineKm, enrichWithFacilities } from '@/lib/weeke
 import type { ScoredSpot } from '@/lib/weekend-ai';
 import { isDbOnly, type Companion, type CourseStop, type DbPlace, type SpotRole } from '@/lib/weekend-types';
 import { loadFoodPlaces } from '@/lib/food-places';
-import { alternativeFoods, matchTourFoods, mayUseFoodPlaces, refreshDistanceReasons, toDbPlace } from '@/lib/food-recommend';
+import { alternativeFoods, isEvening, matchTourFoods, mayUseFoodPlaces, refreshDistanceReasons, suitsMeal, toDbPlace } from '@/lib/food-recommend';
 
 /** 대체 후보를 찾을 반경(m). 너무 넓히면 동선이 깨진다. */
 const ALTERNATIVE_RADIUS_M = 8_000;
@@ -87,7 +87,7 @@ export interface AlternativeSpot {
   imageUrl?: string;
   /** 원래 장소로부터의 거리(km). 동선이 얼마나 틀어지는지 보여준다. */
   detourKm: number;
-  /** 장소 DB 에 있는 가게면 붙는다. 거리 문장은 바꾸려는 자리에서 잰 값이다. */
+  /** 장소 DB 에 있는 가게면 붙는다. 거리는 detourKm 으로만 말한다. */
   dbPlace?: DbPlace;
 }
 
@@ -165,18 +165,19 @@ export async function findAlternatives(
     addr1: spot.addr1,
     latitude: spot.latitude, longitude: spot.longitude,
     imageUrl: spot.firstImage,
-    detourKm: Math.round(haversineKm(here.lat, here.lng, spot.latitude, spot.longitude) * 10) / 10,
-    ...(spot.db ? { dbPlace: toDbPlace({ ...spot, db: spot.db }, { name: target.title, ...here }, { companion: trip.companion, dates }) } : {}),
+    detourKm: Math.round(haversineKm(here.lat, here.lng, spot.latitude, spot.longitude) * 100) / 100,
+    ...(spot.db ? { dbPlace: toDbPlace({ ...spot, db: spot.db }, { companion: trip.companion, dates }) } : {}),
   });
 
   let spots = found;
   if ((role === 'restaurant' || role === 'cafe') && mayUseFoodPlaces(here, found)) {
     const places = await loadFoodPlaces();
     if (places) {
-      // 하루 여행 기준으로 거른다. 점심 · 저녁 어느 자리든 바꿀 수 있어 두 시간대를 모두 본다.
-      const picked = alternativeFoods(found, role, here, places, exclude, { companion: trip.companion, duration: 'full_day', dates });
+      // 운영시간은 하루 여행 기준으로 거른다. 점심 · 저녁 어느 자리든 바꿀 수 있어 두 시간대를 모두 본다.
+      const evening = isEvening(target.timeStart);
+      const picked = alternativeFoods(found, role, here, places, exclude, { companion: trip.companion, duration: 'full_day', dates }, evening);
       if (picked) return picked.slice(0, ALTERNATIVE_LIMIT).map(toAlternative);
-      spots = matchTourFoods(found, places).usable;
+      spots = matchTourFoods(found, places).usable.filter(s => suitsMeal(s, evening, dates[0]));
     }
   }
   const out = spots.map(toAlternative);

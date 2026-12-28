@@ -27,7 +27,9 @@ const number = (v) => (text(v) === '' ? null : Number(v));
 const compact = (raw) => Object.fromEntries(Object.entries(raw).filter(([, v]) => text(v) !== ''));
 
 // ─── 상가(상권)정보 — 공공데이터포털 파일 15083033 ─────────────────────────────
-const SBIZ_EXCLUDED = [['I211', '주점'], ['I20701', '구내식당'], ['I21002', '떡/한과'], ['I21099', '그 외 기타 간이']]; // 코드 앞부분 → 이유
+// 상가 업종은 「구내식당」인데 일반 식당으로 영업 허가를 받은 곳이 있다(예: 고유부) — 이 업종만 인허가 업태를 믿는다
+export const CANTEEN = '구내식당';
+const SBIZ_EXCLUDED = [['I211', '주점'], ['I20701', CANTEEN], ['I21002', '떡/한과'], ['I21099', '그 외 기타 간이']]; // 코드 앞부분 → 이유
 const SBIZ_CAFE = ['I21201', 'I21001', 'I21008']; // 카페 · 빵/도넛 · 아이스크림/빙수. 나머지는 음식점
 
 export const SBIZ = {
@@ -137,6 +139,16 @@ export const MODEL = {
     designatedOn: /^\d{8}$/.test(text(raw['지정일자'])) ? text(raw['지정일자']).replace(/(\d{4})(\d{2})(\d{2})/, '$1-$2-$3') : null,
   }),
 };
+// 이름이 달라 규칙으로는 못 묶지만 같은 가게로 확인한 것. 이름 비교를 느슨하게 하는 대신 번호로 한 건씩 적는다.
+// ids 의 첫 번째가 있는 장소에 나머지를 붙인다.
+export const SAME_PLACE = [{
+  ids: ['sbiz.store MA010120220800434021', 'localdata.food.rest 3190000-104-1984-01169'],
+  reason: '상가 「터방내」와 인허가 「터방네」는 주소(흑석로 101-7)가 같고 표기만 다른 한 카페(food 리서치 03aa36c · 매니저 확정)',
+  checkedOn: '2026-12-28',
+}];
+// 구내식당에서 살린 곳이 일반 손님을 받는다는 근거로 치는 속성(food 15ff7da). 모범음식점 지정은 MODEL 로 따로 본다.
+// emochu_pick = 직접 고른 목록 · open_to_public = 고르지는 않았지만 인정맛집 · 취재 · 제보 · 직접 확인으로 손님을 받는 것을 안 곳
+export const PUBLIC_ATTRS = ['emochu_pick', 'open_to_public'];
 export const isLicense = (source) => source.startsWith('localdata.food.');
 
 // 파일 하나를 읽는다. 원본 건수(count) = items + excludedItems + 반복 · 빈 값(excluded 에 이유별로)

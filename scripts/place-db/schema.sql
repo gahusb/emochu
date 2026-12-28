@@ -19,6 +19,7 @@ CREATE TABLE place (
   --   39 의 카페 판정: 지금 엔진은 cat3 A05020900 + 이름 키워드(lib/weekend-ai.ts classifySpotRole).
   --   출처별 판정 규칙(인허가 · 상가 포함)은 food 초안 대기 — 그전엔 엔진 규칙을 쓴다.
   --   음식 미분류 = 인허가 업태가 「기타」 · 빈 값이라 식사 · 카페를 못 가른 곳. 폐업 · 신규는 좇되 식사 후보로는 내지 않는다
+  --     상가 업종이 「구내식당」이고 일반 손님을 받는다는 근거가 없는 곳도 여기 둔다(sync.mjs)
   -- 엔진 역할(SpotRole)은 칼럼으로 두지 않고 kind 에서 유도한다 → 뷰 place_candidate.spot_role
   kind             text NOT NULL CONSTRAINT place_kind_check CHECK (kind IN ('관광지','문화시설','축제','레포츠','숙박','쇼핑','음식점','카페','음식 미분류','기타')),
   name             text NOT NULL,

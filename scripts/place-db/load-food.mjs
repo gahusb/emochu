@@ -71,7 +71,7 @@ async function main() {
 
   const db = await openDb(dir);
   try {
-    const { report, ...result } = await syncRegion(db, { ...DONGJAK, feeds: [shop, ...licenses], instant });
+    const { report, ...result } = await syncRegion(db, { ...DONGJAK, feeds: [shop, ...licenses], instant, model });
     for (const [source, r] of Object.entries(report)) {
       const out = Object.values(r.제외).reduce((a, b) => a + b, 0);
       console.log(`${source} (${r.asOf}) 원본 ${r.원본} = 적재 ${r.적재} + 제외 ${out} → ${r.원본 === r.적재 + out ? '일치' : '🔴 불일치'} · 새 ID ${r.새ID} · 사라진 ID ${r.사라진ID}`);
