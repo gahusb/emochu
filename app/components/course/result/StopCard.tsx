@@ -3,10 +3,11 @@
 import Image from 'next/image';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Lightbulb, Route, Navigation, Phone, Repeat2, ChevronUp, ChevronDown } from 'lucide-react';
+import { Lightbulb, Route, Navigation, Phone, Repeat2, ChevronUp, ChevronDown, MapPin } from 'lucide-react';
 import type { CourseStop } from '@/lib/weekend-types';
 import { getRoleInfo } from '@/lib/course-role';
 import { formatTimeRange } from './formatTime';
+import { checkedLabel, getDbPlace, isDbOnly, naverMapSearchUrl } from './dbPlace';
 import BarrierFreeNotice from '@/app/components/BarrierFreeNotice';
 import { HOURS_LABELS } from '@/lib/course-hours-summary';
 
@@ -30,7 +31,13 @@ export default function StopCard({
 }: Props) {
   const router = useRouter();
   const [failedImage, setFailedImage] = useState<string | null>(null);
-  const { colorHex, label } = getRoleInfo(stop);
+  const { role, colorHex, label: roleLabel } = getRoleInfo(stop);
+  const dbPlace = getDbPlace(stop);
+  // 우리 DB 에는 「맛집」이라고 부를 근거가 없다.
+  const label = dbPlace && role === 'food' ? '음식점' : roleLabel;
+  // 상세 화면은 공사 번호로만 열린다.
+  const hasDetail = !isDbOnly(stop);
+  const reasons = dbPlace?.reasons.slice(0, 2) ?? [];
   const timeRange = formatTimeRange(stop.timeStart, stop.durationMin);
 
   // 카카오맵 길찾기. 좌표까지 넘기므로 이름이 겹치는 곳에서도 정확히 찍힌다.
@@ -55,12 +62,12 @@ export default function StopCard({
       <div className="flex-1 min-w-0 mb-4">
       <button
         type="button"
-        onClick={() => { if (isActive) router.push(`/spot/${stop.contentId}`); else onActivate(); }}
+        onClick={() => { if (isActive && hasDetail) router.push(`/spot/${stop.contentId}`); else onActivate(); }}
         aria-label={`${stop.order}번째 코스: ${stop.title}, ${timeRange}, ${label}${
           stop.openStatus === 'open' ? ', 정기 휴무일과 겹치지 않음' : stop.openStatus === 'unknown' ? ', 정기휴무 미확인' : ''
         }${stop.source === 'tourapi' || stop.hoursStatus ? `, ${HOURS_LABELS[stop.hoursStatus ?? 'unknown']}` : ''}${
           stop.accessibilityStatus === 'unverified' ? ', 접근성 정보 확인 필요' : ''
-        }${isActive ? '. 다시 눌러 상세 보기' : ''}`}
+        }${dbPlace ? `, ${[...reasons, checkedLabel(dbPlace)].join(' ')}` : ''}${isActive && hasDetail ? '. 다시 눌러 상세 보기' : ''}`}
         className={`w-full text-left bg-surface-elevated rounded-lg border overflow-hidden transition-all hover:border-ink-4 ${
           isActive ? 'border-brand ring-2 ring-brand/20' : 'border-line'
         }`}
@@ -112,7 +119,10 @@ export default function StopCard({
           {stop.whyNow && (
             <p className="text-xs font-semibold text-brand mb-2">{stop.whyNow}</p>
           )}
-          <p className="text-sm text-ink-2 line-clamp-3">{stop.description}</p>
+          {reasons.map((reason) => <p key={reason} className="text-sm text-ink-2 break-words">{reason}</p>)}
+          {/* DB 가게의 description 은 서버가 이유 문장으로 채운다. 같은 말을 두 번 하지 않는다. */}
+          {(hasDetail || reasons.length === 0) && <p className="text-sm text-ink-2 line-clamp-3">{stop.description}</p>}
+          {dbPlace && <p className="text-xs text-ink-3 break-keep">{checkedLabel(dbPlace)}</p>}
           {stop.transitInfo && (
             <p className="text-xs text-ink-3 flex items-center gap-1">
               <Route size={12} strokeWidth={1.75} aria-hidden="true" /> {stop.transitInfo}
@@ -156,6 +166,18 @@ export default function StopCard({
           >
             <Phone size={13} strokeWidth={2} aria-hidden="true" />
             전화
+          </a>
+        )}
+        {dbPlace && (
+          <a
+            href={naverMapSearchUrl(stop.title, dbPlace.area)}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`${stop.title} 네이버 지도에서 보기 (새 창)`}
+            className="inline-flex items-center gap-1.5 min-h-11 px-3 rounded-lg border border-line bg-surface-elevated text-xs font-semibold text-ink-2 hover:border-brand hover:text-brand transition-colors"
+          >
+            <MapPin size={13} strokeWidth={2} aria-hidden="true" />
+            네이버 지도에서 보기
           </a>
         )}
 
