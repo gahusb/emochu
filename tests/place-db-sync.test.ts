@@ -60,6 +60,15 @@ describe('출처 파일 읽기', () => {
     expect(roadKey('서울특별시 동작구 상도로 지하 55')).not.toBe(roadKey('서울특별시 동작구 상도로 55'));
   });
 
+  it.each([
+    ['여의대방로22길 121', '여의대방로22길 121'], ['여의대방로22길 129, 1층 (신대방동)', '여의대방로22길 129'], ['여의대방로 22', '여의대방로 22'],
+    ['서달로14나길 5-1', '서달로14나길 5-1'], ['동작대로33가길 9', '동작대로33가길 9'], ['국사봉1길 24', '국사봉1길 24'], ['사당로27길12', '사당로27길 12'],
+    ['가상로 18-0', '가상로 18'], ['가상로 18-10', '가상로 18-10'], ['상도로55길 지하 3', '상도로55길지하 3'],
+    ['상도로55길', '서울특별시 동작구 상도로55길'], // 건물번호가 없으면 「상도로 55」로 읽지 않는다
+  ])('도로명을 끝까지 읽는다: %s → %s', (address, key) => {
+    expect(roadKey(`서울특별시 동작구 ${address}`)).toBe(key);
+  });
+
   it('따옴표 안의 쉼표 · 따옴표 · 줄바꿈을 한 칸으로 읽고, 칼럼이 바뀌거나 잘린 파일은 읽지 않는다', async () => {
     const lines = shopLine({ id: 'A', name: '김밥, "천국"\n본점' }).split('\n');
     expect((await readFeed(SBIZ, [`\uFEFF${SHOP_HEADER}`, ...lines], DONGJAK)).items[0].name).toBe('김밥, "천국"\n본점');
@@ -120,6 +129,22 @@ describe('장소 DB 와 맞추기', () => {
     expect(await place('빵나라대학교점')).toMatchObject({ status: '미확인' });
     expect(await place('즉석집')).toMatchObject({ status: '미확인' });
     expect(await all("SELECT 1 FROM place_source WHERE source_item_id = 'I1'")).toEqual([]);
+  });
+
+  it('같은 길의 다른 건물은 이름이 같아도 묶지 않는다', async () => {
+    const at = (n: number) => `서울특별시 동작구 가상로22길 ${n}`;
+    const r = await sync({ shop: [{ id: 'S1', name: '가게', at: at(121) }], license: [{ id: 'L1', name: '가게', at: at(129) }, { id: 'L2', name: '가게', closed: '2025-01-01', at: at(7) }] });
+    expect(r.rules).toEqual({ '3번 미확인': 1, '4번 미확인': 1 });
+  });
+
+  it('5번 — 괄호 안이 영문뿐이면 떼고 같은 이름으로 본다. 한글 · 숫자 괄호는 떼지 않고, 묶을 때는 쓰지 않는다', async () => {
+    const names: [string, string, string][] = [['홀로', '홀로(Holo)', '폐업'], ['와플집', '와플집(어느점)', '미확인'], ['백년집', '백년집(1930)', '미확인'], ['섞인집', '섞인집(Cafe 본점)', '미확인']];
+    await sync({ shop: names.map(([name], i) => ({ id: `S${i}`, name, at: road(i + 1) })), license: names.map(([, name], i) => ({ id: `L${i}`, name, closed: '2025-01-01', at: road(i + 1) })) });
+    for (const [name, , status] of names) expect(await place(name), name).toMatchObject({ status });
+    // 묶는 단계에서는 떼지 않으므로 둘은 따로 남는다
+    await db.exec('TRUNCATE place, place_source, place_change, place_attribute, source_scan RESTART IDENTITY CASCADE');
+    await sync({ shop: [{ id: 'S9', name: '딴집', at: road(9) }], license: [{ id: 'L1', name: '홀로(Holo)', at: road(1) }, { id: 'L2', name: '홀로', at: road(1) }] });
+    expect(await all("SELECT 1 FROM place WHERE name LIKE '홀로%'")).toHaveLength(2);
   });
 
   it('원본 건수 = 적재 + 제외. 상가에서 뺀 주점은 인허가에서도 빠지고, 안 묶인 옛 폐업은 적재하지 않는다', async () => {

@@ -17,8 +17,9 @@ export async function* parseCsv(lines) {
 
 // 도로명 + 건물번호. 인허가 주소에 붙는 층 · 호 · (동)을 떼고 비교하려고 쓴다
 export function roadKey(address) {
-  const m = /[가-힣]+구\s+(\S+?(?:로|길))\s*(지하)?\s*(\d+(?:-\d+)?)/.exec(address ?? '');
-  return m ? `${m[1]}${m[2] ?? ''} ${m[3]}` : (address ?? '');
+  // 「상도로55길 1」의 55 는 건물번호가 아니라 도로명이다 — 뒤에 「길」 · 「가길」이 붙는 숫자는 건물번호로 읽지 않는다
+  const m = /[가-힣]+구\s+(\S+(?:로|길))\s*(지하)?\s*(\d+(?:-\d+)?)(?![\d-]|[가-힣]*길)/.exec(address ?? '');
+  return m ? `${m[1]}${m[2] ?? ''} ${m[3].replace(/-0$/, '')}` : (address ?? '');
 }
 
 const text = (v) => (v ?? '').trim();

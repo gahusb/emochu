@@ -24,6 +24,9 @@ export const SET_PRIMARY_SOURCES = `
 // 띄어쓰기 · 기호 · 법인 표기는 출처마다 다르다
 export const plainName = (name) => name.replace(/\(주\)|㈜|주식회사/g, '').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
 const sameName = (a, b) => plainName(a) === plainName(b);
+// 「홀로(Holo)」 = 「홀로」. 괄호 안에 영문이 있고 한글이 없을 때만 뗀다 — 한글 괄호에는 지점 이름이 들어 있다.
+// 🔴 5번에서 폐업을 확정할 때만 쓴다. 어느 가게끼리 묶을지 정할 때는 쓰지 않는다(food 노트 ② 「5번의 비교 규칙」)
+const dropEnglish = (name) => name.replace(/[(（]([^()（）]*)[)）]/g, (all, inner) => (/[A-Za-z]/.test(inner) && !/[가-힣]/.test(inner) ? '' : all)).trim() || name;
 function partlySameName(a, b) {
   const [short, long] = [plainName(a), plainName(b)].sort((x, y) => x.length - y.length);
   return short.length >= 2 && long.includes(short);
@@ -48,7 +51,7 @@ export function decideStatus({ shops, licenses, hadLicense, shopAsOf, licenseAsO
   }
   if (licenses.length) {
     if (shops.length && doubt) return { rule: 5, status: '미확인', why: `인허가 폐업 · ${doubt}` };
-    const sure = !shops.length || licenses.some((l) => shops.some((s) => sameName(l.name, s.name)));
+    const sure = !shops.length || licenses.some((l) => shops.some((s) => sameName(dropEnglish(l.name), dropEnglish(s.name)) && roadKey(l.address) === roadKey(s.address)));
     return sure
       ? { rule: 5, status: '폐업', checkedOn: licenseAsOf, why: `인허가 폐업(${licenses[0].closedOn ?? '폐업일 없음'})` }
       : { rule: 5, status: '미확인', why: '인허가 폐업 · 이름이 일부만 같음' };
