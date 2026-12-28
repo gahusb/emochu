@@ -8,6 +8,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { path: '', priority: 1 },
     { path: '/course', priority: 0.8 },
     { path: '/festival', priority: 0.8 },
+    { path: '/food', priority: 0.8 },
   ];
   return routes.map(({ path, priority }) => ({
     url: `${siteUrl}${path}`,
