@@ -16,7 +16,9 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { locationBasedList } from '@/lib/tour-api';
 import { classifySpotRole, haversineKm, enrichWithFacilities } from '@/lib/weekend-ai';
 import type { ScoredSpot } from '@/lib/weekend-ai';
-import type { CourseStop, SpotRole } from '@/lib/weekend-types';
+import { isDbOnly, type Companion, type CourseStop, type DbPlace, type SpotRole } from '@/lib/weekend-types';
+import { loadFoodPlaces } from '@/lib/food-places';
+import { alternativeFoods, isEvening, matchTourFoods, mayUseFoodPlaces, refreshDistanceReasons, suitsMeal, toDbPlace } from '@/lib/food-recommend';
 
 /** 대체 후보를 찾을 반경(m). 너무 넓히면 동선이 깨진다. */
 const ALTERNATIVE_RADIUS_M = 8_000;
@@ -39,6 +41,8 @@ export function generateEditToken(): string {
 export interface EditableCourse {
   id: string;
   courseData: import('@/lib/weekend-types').CourseData;
+  companion?: Companion;
+  departure?: { lat: number; lng: number };
 }
 
 /**
@@ -54,7 +58,7 @@ export async function authorizeEdit(slug: string, token: string | null): Promise
 
   const { data } = await createAdminClient()
     .from('wk_courses')
-    .select('id, course_data, edit_token')
+    .select('id, course_data, edit_token, companion, departure_lat, departure_lng')
     .eq('share_slug', slug)
     .single();
 
@@ -68,6 +72,8 @@ export async function authorizeEdit(slug: string, token: string | null): Promise
   return {
     id: (data as { id: string }).id,
     courseData: (data as { course_data: import('@/lib/weekend-types').CourseData }).course_data,
+    companion: (data as { companion?: Companion }).companion,
+    departure: typeof data.departure_lat === 'number' && typeof data.departure_lng === 'number' ? { lat: data.departure_lat, lng: data.departure_lng } : undefined,
   };
 }
 
@@ -81,7 +87,12 @@ export interface AlternativeSpot {
   imageUrl?: string;
   /** 원래 장소로부터의 거리(km). 동선이 얼마나 틀어지는지 보여준다. */
   detourKm: number;
+  /** 장소 DB 에 있는 가게면 붙는다. 거리는 detourKm 으로만 말한다. */
+  dbPlace?: DbPlace;
 }
+
+/** 이미 코스에 있는 곳의 번호. 같은 가게가 공사 번호와 장소 DB 번호로 두 번 나오지 않게 둘 다 넣는다. */
+export const stopIds = (stops: CourseStop[]) => stops.flatMap(s => s.dbPlace ? [s.contentId, `db:${s.dbPlace.id}`] : [s.contentId]);
 
 /**
  * 특정 stop 을 대신할 수 있는 후보를 찾는다.
@@ -92,6 +103,7 @@ export interface AlternativeSpot {
 export async function findAlternatives(
   target: CourseStop,
   existingContentIds: string[],
+  trip: { companion?: Companion; visitDates?: string[] } = {},
 ): Promise<AlternativeSpot[]> {
   const role: SpotRole = target.role ?? 'attraction';
   const types = ROLE_CONTENT_TYPES[role] ?? [12];
@@ -110,7 +122,7 @@ export async function findAlternatives(
 
   const exclude = new Set(existingContentIds);
   const seen = new Set<string>();
-  const out: AlternativeSpot[] = [];
+  const found: ScoredSpot[] = [];
 
   for (const b of batches) {
     if (b.status !== 'fulfilled') continue;
@@ -140,17 +152,35 @@ export async function findAlternatives(
       if (classifySpotRole(spot) !== role) continue;
 
       seen.add(contentId);
-      out.push({
-        contentId,
-        contentTypeId: spot.contentTypeId,
-        title: spot.title,
-        addr1: spot.addr1,
-        latitude, longitude,
-        imageUrl: spot.firstImage,
-        detourKm: Math.round(haversineKm(target.latitude, target.longitude, latitude, longitude) * 10) / 10,
-      });
+      found.push(spot);
     }
   }
+
+  const here = { lat: target.latitude, lng: target.longitude };
+  const dates = [trip.visitDates?.[(target.day ?? 1) - 1] ?? new Date().toISOString().slice(0, 10)];
+  const toAlternative = (spot: ScoredSpot): AlternativeSpot => ({
+    contentId: spot.contentId,
+    contentTypeId: spot.contentTypeId,
+    title: spot.title,
+    addr1: spot.addr1,
+    latitude: spot.latitude, longitude: spot.longitude,
+    imageUrl: spot.firstImage,
+    detourKm: Math.round(haversineKm(here.lat, here.lng, spot.latitude, spot.longitude) * 100) / 100,
+    ...(spot.db ? { dbPlace: toDbPlace({ ...spot, db: spot.db }, { companion: trip.companion, dates }) } : {}),
+  });
+
+  let spots = found;
+  if ((role === 'restaurant' || role === 'cafe') && mayUseFoodPlaces(here, found)) {
+    const places = await loadFoodPlaces();
+    if (places) {
+      // 운영시간은 하루 여행 기준으로 거른다. 점심 · 저녁 어느 자리든 바꿀 수 있어 두 시간대를 모두 본다.
+      const evening = isEvening(target.timeStart);
+      const picked = alternativeFoods(found, role, here, places, exclude, { companion: trip.companion, duration: 'full_day', dates }, evening);
+      if (picked) return picked.slice(0, ALTERNATIVE_LIMIT).map(toAlternative);
+      spots = matchTourFoods(found, places).usable.filter(s => suitsMeal(s, evening, dates[0]));
+    }
+  }
+  const out = spots.map(toAlternative);
 
   // 원래 자리에서 가까운 순. 동선을 가장 덜 망가뜨리는 것부터 보여준다.
   out.sort((a, b) => a.detourKm - b.detourKm);
@@ -191,7 +221,8 @@ export async function applyReplacement(
 
   return {
     ...stop,
-    source: 'tourapi',
+    source: isDbOnly(picked.contentId) ? 'placedb' : 'tourapi',
+    dbPlace: picked.dbPlace,
     themeMatched: undefined,
     contentId: picked.contentId,
     contentTypeId: String(picked.contentTypeId),
@@ -217,7 +248,7 @@ export async function applyReplacement(
 }
 
 /** 코스 전체의 이동 정보·총거리를 다시 계산한다. 교체·순서 변경 뒤에 반드시 부른다. */
-export function recalcRoute(stops: CourseStop[]): { stops: CourseStop[]; totalDistanceKm: number } {
+export function recalcRoute(stops: CourseStop[], departure?: { lat: number; lng: number }): { stops: CourseStop[]; totalDistanceKm: number } {
   let total = 0;
   const out = stops.map((s, i) => ({ ...s, order: i + 1, transitInfo: undefined as string | undefined }));
 
@@ -228,7 +259,7 @@ export function recalcRoute(stops: CourseStop[]): { stops: CourseStop[]; totalDi
     out[i].transitInfo = `이동 약 ${Math.max(10, mins)}분 · 직선 ${dist.toFixed(1)}km (추정)`;
   }
 
-  return { stops: out, totalDistanceKm: Math.round(total * 10) / 10 };
+  return { stops: refreshDistanceReasons(out, departure), totalDistanceKm: Math.round(total * 10) / 10 };
 }
 
 /**

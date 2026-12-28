@@ -1,4 +1,4 @@
-import type { CourseAdjustment, CourseData } from '@/lib/weekend-types';
+import { isDbOnly, type CourseAdjustment, type CourseData } from '@/lib/weekend-types';
 import Container from '@/app/components/ui/Container';
 import { courseHoursCounts } from '@/lib/course-hours-summary';
 
@@ -12,7 +12,14 @@ const adjustmentLabels: Record<CourseAdjustment['kind'], string> = {
 export default function CourseEvidence({ course }: { course: CourseData }) {
   const evidence = course.verification;
   if (!evidence) return null; // 기존 저장 코스에 소급해 검증 완료 표시를 하지 않는다.
+  const dbStops = course.stops.filter(s => isDbOnly(s.contentId));
+  const dbSources = [...new Set(dbStops.flatMap(s => s.dbPlace?.sourceName ?? []))].join(', ');
   const sourced = course.stops.filter(s => s.source === 'tourapi').length;
+  const tourTotal = course.stops.length - dbStops.length;
+  const checked = [
+    ...(tourTotal > 0 || dbStops.length === 0 ? [`한국관광공사 원본 대조 ${sourced}/${tourTotal}곳`] : []),
+    ...(dbStops.length > 0 ? [`${dbSources || '이모추 장소 DB'} 자료 ${dbStops.length}곳`] : []),
+  ];
   const unknown = course.stops.filter(s => s.openStatus !== 'open').length;
   const hours = courseHoursCounts(course.stops);
   const adjustments = evidence.adjustments?.flatMap(change => {
@@ -26,7 +33,7 @@ export default function CourseEvidence({ course }: { course: CourseData }) {
           <h2 className="font-bold text-ink-1">여행 전, 여기까지 확인했어요</h2>
           <span className="text-xs text-brand font-semibold">{course.generationMode === 'rules' ? '규칙 기반 기본 일정' : 'AI 맞춤 일정'}</span>
         </div>
-        <p className="mt-2 text-ink-2">{evidence.visitDates.join(' ~ ')} · 한국관광공사 원본 대조 {sourced}/{course.stops.length}곳</p>
+        <p className="mt-2 text-ink-2">{evidence.visitDates.join(' ~ ')} · {checked.join(' · ')}</p>
         <p className="mt-1 text-xs text-ink-2 leading-relaxed">제안 시간과 원문 운영구간 일치 {hours.within}/{course.stops.length}곳 · 운영시간 미확인 {hours.unknown}곳{hours.outside > 0 ? ` · 시간 불일치 ${hours.outside}곳` : ''}</p>
         <p className="mt-1 text-xs text-ink-3 leading-relaxed">{unknown > 0 ? `${unknown}곳은 정기 휴무 정보가 미확인이에요. ` : ''}실시간 영업·예약은 보장하지 않아요. 거리·이동시간·비용은 추정치이며 실제 길찾기와 다를 수 있어요.</p>
         {adjustments.length > 0 && (

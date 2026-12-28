@@ -10,13 +10,14 @@
 
 import { ImageResponse } from 'next/og';
 import { getSiteUrl } from '@/lib/site-url';
+import { isDbOnly } from '@/lib/weekend-types';
 
 export const runtime = 'nodejs';
 export const alt = '이모추! AI가 만든 주말 나들이 코스';
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
 
-interface Stop { title: string }
+interface Stop { title: string; contentId: string }
 interface Course {
   title?: string;
   summary?: string;
@@ -90,7 +91,7 @@ export default async function CourseOgImage({ params }: { params: Promise<{ slug
           {course?.totalDistanceKm
             ? <div style={{ display: 'flex' }}>{`🚗 총 ${course.totalDistanceKm.toFixed(1)}km`}</div>
             : null}
-          <div style={{ display: 'flex', marginLeft: 'auto', color: '#B07A4A' }}>출처: ⓒ한국관광공사</div>
+          <div style={{ display: 'flex', marginLeft: 'auto', color: '#B07A4A' }}>{`출처: ⓒ한국관광공사${stops.some((s) => isDbOnly(s.contentId)) ? ' 외' : ''}`}</div>
         </div>
       </div>
     ),

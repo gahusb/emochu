@@ -15,9 +15,8 @@
 ## 읽는 것
 
 - 루트 `CLAUDE.md` 「파일 구조」 · 「AI 엔진 핵심 로직」 · 「개발 규칙」
-- 맡은 일의 PRD(`docs/prds/`)와 관련 ADR — 지금은 `0002` · `0003`
+- 맡은 일의 PRD(`docs/prds/`)와 관련 ADR — 지금은 `0002` · `0004`
 - `loops/release-green/PROGRESS.md` — 기준선 테스트 수와 마지막 GREEN
-- 재심사 대응 일이면 `docs/2026-12-07-재심사-인수인계.md`
 - 고칠 파일과 짝이 되는 `tests/*.test.ts`
 
 ## 쓰는 곳
@@ -35,7 +34,7 @@
 
 ## 금지
 
-- 🔴 재심사 기간엔 재심사 대응 외 `app/` · `lib/` · `supabase/` 변경을 `main` 에 넣지 않는다(루트 `AGENTS.md`). 확장 작업은 `dept/engineering/<슬러그>` 브랜치에서.
+- `main` 에 직접 넣지 않는다 — push 하면 배포된다. 작업은 `dept/engineering/<슬러그>` 브랜치에서 하고, 합치기 · push 는 박재오 승인 뒤에.
 - 마이그레이션을 운영 DB 에 적용하지 않는다 — SQL 파일까지 쓰고 적용은 박재오 승인 후.
 - DB 익명 권한(`supabase/migrations/017_lock_down_course_access.sql`)을 되돌리지 않는다.
 - API 키는 서버 사이드에서만. `NEXT_PUBLIC_` 접두사로 키를 내보내지 않는다. `.env*` 를 읽지 않는다.

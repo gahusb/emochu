@@ -10,6 +10,8 @@
 import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import { X, Loader2, MapPin } from 'lucide-react';
+import type { DbPlace } from '@/lib/weekend-types';
+import { checkedLabel, distanceText } from './dbPlace';
 
 export interface AlternativeSpot {
   contentId: string;
@@ -17,6 +19,7 @@ export interface AlternativeSpot {
   addr1: string;
   imageUrl?: string;
   detourKm: number;
+  dbPlace?: DbPlace;
 }
 
 interface Props {
@@ -63,22 +66,24 @@ export default function StopReplaceSheet({
 
   useEffect(() => {
     let cancelled = false;
+    // AbortSignal.any 는 iOS 17.4 이전 Safari 에 없다.
     const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15_000);
     (async () => {
       try {
         const res = await fetch(`/api/course/${slug}/alternatives?order=${order}`, {
           headers: { 'x-edit-token': editToken },
-          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]),
+          signal: controller.signal,
         });
         const json = await res.json();
         if (cancelled) return;
         if (!res.ok) throw new Error(json.error ?? '주변 장소를 불러오지 못했어요.');
         setItems(json.alternatives as AlternativeSpot[]);
       } catch (err) {
-        if (!cancelled) setError(err instanceof Error ? err.message : '주변 장소를 불러오지 못했어요.');
+        if (!cancelled) setError(err instanceof Error && !controller.signal.aborted ? err.message : '주변 장소를 불러오지 못했어요.');
       }
     })();
-    return () => { cancelled = true; controller.abort(); };
+    return () => { cancelled = true; clearTimeout(timer); controller.abort(); };
   }, [slug, order, editToken]);
 
   const handlePick = async (contentId: string) => {
@@ -162,15 +167,24 @@ export default function StopReplaceSheet({
                   disabled={picking !== null}
                   className="w-full flex items-center gap-3 p-2 rounded-lg border border-line text-left hover:border-brand disabled:opacity-60 transition-colors"
                 >
-                  <div className="relative w-16 h-16 flex-shrink-0 rounded-md overflow-hidden bg-surface-sunken">
-                    {it.imageUrl
-                      ? <Image src={it.imageUrl} alt="" fill sizes="64px" className="object-cover" />
-                      : <span className="absolute inset-0 flex items-center justify-center text-ink-4"><MapPin size={18} /></span>}
-                  </div>
+                  {/* DB 가게는 대부분 사진이 없다. 빈 칸이 줄지어 보이지 않게 카드처럼 칸을 그리지 않는다. */}
+                  {(it.imageUrl || !it.dbPlace) && (
+                    <div className="relative w-16 h-16 flex-shrink-0 rounded-md overflow-hidden bg-surface-sunken">
+                      {it.imageUrl
+                        ? <Image src={it.imageUrl} alt="" fill sizes="64px" className="object-cover" />
+                        : <span className="absolute inset-0 flex items-center justify-center text-ink-4"><MapPin size={18} /></span>}
+                    </div>
+                  )}
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-semibold text-ink-1 truncate">{it.title}</p>
                     <p className="text-xs text-ink-3 truncate">{it.addr1}</p>
-                    <p className="text-xs text-ink-4 mt-0.5">원래 자리에서 {it.detourKm}km</p>
+                    {it.dbPlace && (
+                      <>
+                        {it.dbPlace.reasons.map((reason) => <p key={reason} className="text-xs text-ink-2 break-keep break-words">{reason}</p>)}
+                        <p className="text-xs text-ink-3 break-keep">{checkedLabel(it.dbPlace)}</p>
+                      </>
+                    )}
+                    <p className="text-xs text-ink-3 mt-0.5">원래 자리에서 직선 약 {distanceText(it.detourKm * 1000)}</p>
                   </div>
                   {picking === it.contentId && (
                     <Loader2 size={16} className="animate-spin text-brand flex-shrink-0" aria-hidden="true" />

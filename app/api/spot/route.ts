@@ -2,6 +2,7 @@
 // GET /api/weekend/spot?contentId=xxx — 장소 상세 정보
 // ============================================================
 
+import { isDbOnly } from '@/lib/weekend-types';
 import { NextRequest, NextResponse } from 'next/server';
 import { detailCommon, detailIntro, detailImage, detailInfo } from '@/lib/tour-api';
 
@@ -80,6 +81,10 @@ export async function GET(request: NextRequest) {
   const contentId = request.nextUrl.searchParams.get('contentId');
   if (!contentId) {
     return NextResponse.json({ error: 'contentId 필수' }, { status: 400 });
+  }
+  // 장소 DB 에만 있는 가게는 공사 상세가 없다. 공사에 물어보지 않고 끝낸다.
+  if (isDbOnly(contentId)) {
+    return NextResponse.json({ error: '장소 정보를 찾을 수 없어요' }, { status: 404 });
   }
 
   try {

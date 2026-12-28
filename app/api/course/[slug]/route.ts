@@ -6,7 +6,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { buildKakaoNaviUrl } from '@/lib/weekend-ai';
 import type { CourseResponse, CourseData, CourseStop } from '@/lib/weekend-types';
-import { authorizeEdit, findAlternatives, applyReplacement, recalcRoute, moveStop } from '@/lib/course-edit';
+import { authorizeEdit, findAlternatives, applyReplacement, recalcRoute, moveStop, stopIds } from '@/lib/course-edit';
 import { parseRestDate } from '@/lib/opening-hours';
 
 export async function GET(
@@ -117,7 +117,9 @@ export async function PATCH(
     //    그 안에 있는 것만 허용한다 — 이러면 검증과 데이터 출처가 한 번에 해결된다.
     let picked;
     try {
-      const alternatives = await findAlternatives(target, stops.map((s) => s.contentId));
+      const alternatives = await findAlternatives(target, stopIds(stops), {
+        companion: course.companion, visitDates: data.verification?.visitDates,
+      });
       picked = alternatives.find((a) => a.contentId === contentId);
     } catch (err) {
       console.error('[이모추API] 교체 후보 조회 실패:', err);
@@ -138,7 +140,7 @@ export async function PATCH(
     return NextResponse.json({ error: '잘못된 요청이에요.' }, { status: 400 });
   }
 
-  const { stops: finalStops, totalDistanceKm } = recalcRoute(nextStops);
+  const { stops: finalStops, totalDistanceKm } = recalcRoute(nextStops, course.departure);
   const updated: CourseData = {
     ...data, stops: finalStops, totalDistanceKm,
     storyArc: undefined, estimatedCostWon: undefined,
