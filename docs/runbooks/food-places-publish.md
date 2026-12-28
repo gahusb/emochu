@@ -36,8 +36,8 @@ node scripts/place-db/export-service.mjs --project $ref
 
 아무것도 쓰지 않는다. 볼 것:
 
-- `원장` 줄의 행 수와 상태별 수가 마지막 적재 리포트와 같은가. 처음이면 4,291행(영업 중 2,666 · 미확인 1,497 · 폐업 128)이다.
-- `서비스 표` 줄이 처음이면 `0행 → 4291행 · 새로 4291`, 다음부터는 그 주에 바뀐 만큼만 나온다.
+- `원장` 줄의 행 수와 상태별 수가 마지막 적재 리포트와 같은가. 처음이면 4,292행(영업 중 2,669 · 미확인 1,495 · 폐업 128)이다.
+- `서비스 표` 줄이 처음이면 `0행 → 4292행 · 새로 4292`, 다음부터는 그 주에 바뀐 만큼만 나온다.
 
 ## 3. 올리기
 
@@ -93,6 +93,31 @@ SELECT has_table_privilege('anon', 'public.wk_food_places', 'SELECT') AS anon_�
 | 다시 켜기 | 2 → 3 |
 | 원장을 잃었을 때 | `$HOME\emochu-place-db` 의 가장 최근 사본을 `.place-db\main` 으로 복사한다. 새로 만들지 않는다 |
 | 표까지 없애기 | `supabase/rollback/018_food_places.sql` 전체를 실행한다. 새 표와 함수만 지운다 |
+
+## 배포 전 AI 확인 (한 번, 유료)
+
+AI 가 장소 DB 번호(`db:123`)를 바꾸지 않고 돌려주는지 본다. 번호가 바뀌면 그 가게는 코스에서 빠진다.
+**박재오가 허락한 뒤에만 실행한다.** 원장의 임시 사본만 읽는다. Supabase 와 관광 API 는 부르지 않고 `.env*` 도 읽지 않는다.
+
+먼저 돈이 들지 않는 가짜 응답으로 도는지 본다.
+
+```powershell
+npx vitest run --config scripts/db-id.config.ts
+```
+
+그다음 실제로 한 번 부른다.
+
+```powershell
+$env:GEMINI_API_KEY = Read-Host "Gemini 키"
+$env:EMOCHU_DB_ID_LIVE = "1"
+npx vitest run --config scripts/db-id.config.ts
+Remove-Item Env:GEMINI_API_KEY, Env:EMOCHU_DB_ID_LIVE
+```
+
+- 응답을 한 번 받으면 더 부르지 않는다. 앞 모델이 오류나 시간 초과면 다음 모델로 넘어가 요청은 최대 3번이다.
+- `방식` 이 `실제 Gemini`, `바뀐번호` 가 `[]`, `돌아온DB번호` 가 1 이상이고 `1 passed` 면 통과다.
+- `확인하지 못한 것` 이라는 오류는 번호가 바뀌었다는 뜻이 아니다. 응답이 없었거나 AI 가 DB 가게를 고르지 않은 것이다. 다시 부르려면 다시 허락을 받는다.
+- 볼거리 5곳은 시험용으로 넣은 것이라 코스의 질은 이것으로 판단하지 않는다. 한 번 통과한 것이 늘 그렇다는 뜻도 아니다.
 
 ## 미확인
 
