@@ -97,9 +97,10 @@ SELECT has_table_privilege('anon', 'public.wk_food_places', 'SELECT') AS anon_�
 | 원장을 잃었을 때 | `$HOME\emochu-place-db` 의 가장 최근 사본을 `.place-db\main` 으로 복사한다. 새로 만들지 않는다 |
 | 표까지 없애기 | `supabase/rollback/018_food_places.sql` 전체를 실행한다. 새 표와 함수만 지운다 |
 
-## 배포 전 AI 확인 (한 번, 유료)
+## 배포 전 AI 확인 (유료)
 
 AI 가 장소 DB 번호(`db:123`)를 바꾸지 않고 돌려주는지 본다. 번호가 바뀌면 그 가게는 코스에서 빠진다.
+모델은 `gemini-3.6-flash` 를 먼저 부르고, 안 되면 예비 모델 `gemini-3.5-flash-lite` 를 부른다. 두 모델을 따로 확인할 수 있다.
 **박재오가 허락한 뒤에만 실행한다.** 원장의 임시 사본만 읽는다. Supabase 와 관광 API 는 부르지 않고 `.env*` 도 읽지 않는다.
 
 먼저 돈이 들지 않는 가짜 응답으로 도는지 본다.
@@ -108,7 +109,7 @@ AI 가 장소 DB 번호(`db:123`)를 바꾸지 않고 돌려주는지 본다. �
 npx vitest run --config scripts/db-id.config.ts
 ```
 
-그다음 실제로 한 번 부른다.
+**평소 순서로** 실제로 부른다. 요청은 최대 4번이다.
 
 ```powershell
 $env:GEMINI_API_KEY = Read-Host "Gemini 키"
@@ -117,7 +118,22 @@ npx vitest run --config scripts/db-id.config.ts
 Remove-Item Env:GEMINI_API_KEY, Env:EMOCHU_DB_ID_LIVE
 ```
 
-- 응답을 한 번 받으면 더 부르지 않는다. 앞 모델이 오류나 시간 초과면 다음 모델로 넘어가 요청은 최대 3번이다.
+**예비 모델만** 부른다. 첫 모델 요청은 보내지 않고 이 PC 에서 503 으로 처리하므로 실제 요청은 최대 2번이다.
+
+```powershell
+$env:GEMINI_API_KEY = Read-Host "Gemini 키"
+$env:EMOCHU_DB_ID_LIVE = "1"
+$env:EMOCHU_DB_ID_BACKUP = "1"
+npx vitest run --config scripts/db-id.config.ts
+Remove-Item Env:GEMINI_API_KEY, Env:EMOCHU_DB_ID_LIVE, Env:EMOCHU_DB_ID_BACKUP
+```
+
+`EMOCHU_DB_ID_LIVE` 를 빼면 예비 모델 방식도 가짜 응답으로 돌려 볼 수 있다.
+
+- 응답을 한 번 받으면 더 부르지 않는다. 첫 모델이 오류를 내거나 12초 안에 답하지 않으면 예비 모델로 넘어간다.
+- 예비 모델까지 503 으로 끝나면 2~3초 쉬고 503 을 준 모델만 한 번씩 더 부른다. 503 도 호출 한도에 들어간다.
+- `답한모델` 이 확인하려던 모델인지 본다. `요청` 에는 모델마다 결과와 걸린 시간이 나온다.
+- `AI가쓴글` 은 AI 가 쓴 제목 · 요약 · 장소별 설명을 고치지 않은 것이다. 예비 모델의 글이 쓸 만한지 여기서 본다.
 - `방식` 이 `실제 Gemini`, `바뀐번호` 가 `[]`, `돌아온DB번호` 가 1 이상이고 `1 passed` 면 통과다.
 - `확인하지 못한 것` 이라는 오류는 번호가 바뀌었다는 뜻이 아니다. 응답이 없었거나 AI 가 DB 가게를 고르지 않은 것이다. 다시 부르려면 다시 허락을 받는다.
 - 볼거리 5곳은 시험용으로 넣은 것이라 코스의 질은 이것으로 판단하지 않는다. 한 번 통과한 것이 늘 그렇다는 뜻도 아니다.

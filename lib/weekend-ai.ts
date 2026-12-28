@@ -126,30 +126,38 @@ export interface CourseGenerationInput {
 
 // ─── 상수 ───
 
-// 🔬 2026-08-31 재실측으로 순서를 바꿨다. 8/19 측정은 **지연만** 봤고 가격·가용성을 안 봤다.
+// 지금 순서(2026-12-29): gemini-3.6-flash → 예비 gemini-3.5-flash-lite.
+// 🔴 그날 확인에서 옛 순서(3.6 → 3.5 → 2.5)의 요청 3번이 모두 실패했다: 503 · 12초 시간 초과 · 404.
+//    3.5-flash 로 보낸 요청은 이제 3.6-flash 로 넘어가므로(aistudio.google.com/docs/deprecations)
+//    1순위가 붐비면 2순위도 같이 막힌다. 그래서 다른 모델인 3.5-flash-lite 하나만 예비로 둔다.
+//    3.5-flash-lite 의 코스 품질과 지연은 아직 재지 않았다.
+//
+// 🔬 1순위를 3.6-flash 로 고른 근거 — 2026-08-31 실측. 8/19 측정은 **지연만** 봤고 가격·가용성을 안 봤다.
 //    같은 프롬프트로 모델당 3회씩 직접 호출한 결과:
 //
 //    모델              성공   평균지연   thinking  가격(in/out per 1M)
-//    gemini-3.5-flash   2/3   17.2s      2,267     $1.50 / $9.00   ← 이전 1순위. Flash 중 최고가
+//    gemini-3.5-flash   2/3   17.2s      2,267     $1.50 / $9.00   ← 8/31 까지 1순위. Flash 중 최고가
 //    gemini-3.6-flash   3/3   16.9s      1,682     $0.75 / $3.75   ← 채택
 //    gemini-3.7-flash   2/3   45.9s        380     $0.75 / $3.75
 //    gemini-2.5-flash   3/3   23.2s      3,682     $0.30 / $2.50
 //
-// 🔴 **1순위였던 3.5-flash 가 지금 503 "high demand" 를 뱉는다.** 8/19 에 3.7 을
-//    제외한 바로 그 증상이 3.5 로 옮겨왔다. 로컬 재현: 코스 생성 3회 중 2회가
+// 🔴 **8/31 에는 1순위였던 3.5-flash 가 503 "high demand" 를 뱉었다.** 8/19 에 3.7 을
+//    제외한 바로 그 증상이 3.5 로 옮겨온 것이다. 로컬 재현: 코스 생성 3회 중 2회가
 //    503 → 3초 대기 → 재시도 → 또 503 → 다음 모델 순서로 밀리다가 **50초 타임아웃**에 걸려
 //    **폴백 코스**가 나갔다(storyArc·hook 없는 코스). 돈은 내고 결과는 버린 셈이다.
 //
-// 3.6 은 지연이 같거나 빠르고, 3회 모두 성공했고, **3.5 의 절반 가격**이다.
-// 3.7 은 값은 같지만 지연이 2.7배라 1순위로 못 쓴다.
+// 그때 3.6 은 지연이 같거나 빠르고, 3회 모두 성공했고, **3.5 의 절반 가격**이었다.
+// 3.7 은 값은 같지만 지연이 2.7배라 1순위로 못 썼다.
 //
-// ⚡ thinkingBudget: 실측에서 **출력 과금의 약 2/3 가 thinking 토큰**이었다(출력의 2배).
+// ⚡ thinkingBudget(2026-08-31, 3.5-flash-lite 는 재지 않음): 실측에서 **출력 과금의 약 2/3 가 thinking 토큰**이었다(출력의 2배).
 //    512 로 묶으면 thinking 이 0 이 되고 **지연이 절반**(19.3s → 8.1s)인데
 //    stops 개수·storyArc·hook 품질은 유지됐다. 비용과 타임아웃을 한 번에 잡는 레버다.
 //    🔴 thinkingBudget: 0 은 400 을 뱉는다(이 모델군은 완전 비활성화를 거부한다). 512 를 쓴다.
+//    🔴 2026-12-29 문서 확인: 3.5-flash-lite 가 thinkingBudget 을 받는지는 Gemini API 문서에 없다(미확인).
+//    Vertex AI 문서는 Gemini 3 이후 thinking_budget 을 폐기 예정으로 두고 가끔 400 이 난다고 적는다.
+//    400 이 보이면 thinkingLevel 로 바꾼다.
 //
-// 폴백은 세대를 섞는다. 같은 세대로만 채우면 그 세대 전체 장애 때 다 같이 죽는다.
-// maxTokens: 세 모델 모두 실제 한도는 65,536 인데 8,192 만 쓰고 있었다(1/8).
+// maxTokens: 실제 한도는 65,536 이다(3.5-flash-lite 도 같다, 2026-12-29 문서 확인). 예전에는 8,192 만 썼다.
 // 🔴 2026-08-20: responseSchema 가 hook·whyNow·description·tip 을 전부 required 로
 //    강제하면서 장소당 출력이 길어졌고, 하루 코스(5~7곳)에서 8,192 를 넘겨 JSON 이
 //    중간에 잘렸다("Expected ',' or '}' at position 4694"). 재시도로 결국 성공하지만
@@ -159,8 +167,7 @@ export interface CourseGenerationInput {
 // 모델이 장황해질 여지를 주기 때문이다.
 const MODELS = [
   { id: 'gemini-3.6-flash',      maxTokens: 16384, temp: 0.7, thinkingBudget: 512 },
-  { id: 'gemini-3.5-flash',      maxTokens: 16384, temp: 0.7, thinkingBudget: 512 },
-  { id: 'gemini-2.5-flash',      maxTokens: 16384, temp: 0.7, thinkingBudget: 512 },
+  { id: 'gemini-3.5-flash-lite', maxTokens: 16384, temp: 0.7, thinkingBudget: 512 },
 ] as const;
 
 const DURATION_DETAIL: Record<Duration, string> = {
@@ -1324,6 +1331,10 @@ export async function generateCourse(
   //    그 모델은 같은 크기 요청에 48.6초가 걸렸다 → 25초 타임아웃 → 전 모델 실패 → 폴백.
   //    고친 것 두 가지: ① 503 은 재시도하지 않고 즉시 다음 모델 ② 호출 상한을 **남은 예산에서**
   //    계산해 앞 모델은 짧게, 마지막 모델은 남은 걸 다 쓰게 한다.
+  // 🔄 2026-12-29 에 503 재시도를 다시 넣었다. 그날 두 모델이 11초 만에 모두 503 을 주어 49초를 남기고 규칙 코스로 갔다.
+  //    9/21 과 다른 점: 모델 사이에서는 여전히 기다리지 않고, **마지막 모델까지 503 으로 끝난 뒤에만** 2~3초 쉬고
+  //    503 을 준 모델만 한 바퀴 더 부른다. 그래서 마지막 모델의 시간을 빼앗지 않는다.
+  //    503 도 호출 한도에 들어가므로 두 바퀴가 끝이다(코스 하나에 최대 2번 늘어난다).
   const budgetMs = input.budgetMs ?? 50_000;
   const RESERVE_MS = 2_000;        // 응답 파싱·검증에 남겨 둘 여유
   const EARLY_CALL_MS = 12_000;    // 앞 모델: 살아 있으면 이 안에 답한다(8/19 벤치 16.9s 의 절반 수준)
@@ -1331,8 +1342,11 @@ export async function generateCourse(
   const MIN_CALL_MS = 6_000;       // 이보다 적게 남았으면 부르지 않는다 — 어차피 못 끝낸다
   const remainingMs = () => budgetMs - (Date.now() - startedAt);
   const lastModelId = models[models.length - 1]?.id;
+  const queue: (typeof models)[number][] = [...models]; // 두 번째 바퀴는 이 뒤에 이어 붙인다
+  const busy: typeof queue = [];                        // 503 을 준 모델
 
-  for (const { id: modelId, maxTokens, temp, thinkingBudget } of models) {
+  for (const entry of queue) {
+    const { id: modelId, maxTokens, temp, thinkingBudget } = entry;
     // 최대 2회 시도 (JSON 파싱 실패 시 1회 재시도)
     for (let attempt = 0; attempt < 2; attempt++) {
       if (input.signal?.aborted) return fallback();
@@ -1456,12 +1470,13 @@ export async function generateCourse(
           break;
         }
 
-        // 서버 과부하 (503) → **재시도하지 않고 바로 다음 모델**.
+        // 서버 과부하 (503) → **여기서는 재시도하지 않고 바로 다음 모델**. 모두 실패한 뒤의 재시도는 반복문 끝에 있다.
         // 🔴 예전엔 3초 대기 후 같은 모델을 다시 불렀다. 2026-09-21 실측에서 그 재시도는
         //    100% 또 503 이었고(모델 단위 용량 문제라 3초로 풀리지 않는다), 모델당 약 10초를
         //    버려 마지막 모델이 굶었다. 기다릴 시간에 다음 모델을 부르는 편이 낫다.
         if (msg.includes('503') || msg.includes('Service Unavailable') || msg.includes('high demand')) {
           console.warn(`[이모추AI] ${modelId} 서버 과부하(503) → 재시도 없이 다음 모델 (남은 예산 ${remainingMs()}ms)`);
+          busy.push(entry);
           break;
         }
 
@@ -1473,6 +1488,19 @@ export async function generateCourse(
         // 기타 에러 → 다음 모델로
         break;
       }
+    }
+
+    // 첫 바퀴의 마지막 모델이 503 으로 끝났으면 잠깐 쉬고 503 을 준 모델만 한 바퀴 더.
+    // 구성 재생성 중이었다면 이미 쓸 코스(bestCourse)가 있으니 기다리지 않는다.
+    if (queue.length === models.length && entry === queue[queue.length - 1] && busy[busy.length - 1] === entry && !bestCourse) {
+      const waitMs = 2_000 + Math.random() * 1_000;
+      if (remainingMs() - RESERVE_MS - waitMs < MIN_CALL_MS) break;
+      console.warn(`[이모추AI] 마지막 모델까지 503 → ${Math.round(waitMs)}ms 뒤 한 바퀴 더: ${busy.map(m => m.id).join(', ')}`);
+      await new Promise<void>(resolve => {
+        const timer = setTimeout(resolve, waitMs);
+        input.signal?.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
+      });
+      queue.push(...busy);
     }
   }
 

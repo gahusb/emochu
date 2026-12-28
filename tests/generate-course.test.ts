@@ -123,9 +123,8 @@ describe('모델 체인 시간 예산 (2026-09-21 실측 반영)', () => {
   it('503 은 재시도하지 않고 바로 다음 모델로 간다', async () => {
     generateContent
       .mockRejectedValueOnce(overloaded())   // 1순위
-      .mockRejectedValueOnce(overloaded())   // 2순위
       .mockResolvedValueOnce({ response: { text: () => JSON.stringify({
-      title: '3순위가 살린 코스', summary: '정상 코스',
+      title: '예비 모델이 살린 코스', summary: '정상 코스',
       stops: [
         { contentId: '1', title: '장소1', timeStart: '10:00', durationMin: 60, latitude: 37.5, longitude: 127 },
         { contentId: '2', title: '식당1', timeStart: '11:40', durationMin: 60, latitude: 37.5, longitude: 127 },
@@ -135,16 +134,27 @@ describe('모델 체인 시간 예산 (2026-09-21 실측 반영)', () => {
     const startedAt = Date.now();
     const result = await generateCourse(baseInput());
 
-    // 모델당 1회씩 = 3회. 재시도가 살아 있으면 5~6회가 되고 3초 대기가 두 번 붙는다.
-    expect(generateContent).toHaveBeenCalledTimes(3);
+    // 모델당 1회씩 = 2회. 재시도가 살아 있으면 3회가 되고 3초 대기가 붙는다.
+    expect(generateContent).toHaveBeenCalledTimes(2);
     expect(Date.now() - startedAt).toBeLessThan(2_000);
-    expect(result.title).toBe('3순위가 살린 코스');
+    expect(result.title).toBe('예비 모델이 살린 코스');
     expect(result.generationMode).toBe('ai');
+  });
+
+  it('구성을 고치다가 503 이 나면 이미 만든 코스를 바로 낸다 — 기다리거나 더 부르지 않는다', async () => {
+    vi.stubEnv('COURSE_COMPOSITION_RETRY', 'true');
+    generateContent.mockResolvedValueOnce({ response: { text: () => JSON.stringify({
+      title: '첫 유효 코스', summary: '식사 슬롯은 부족한 일정', stops: [{ contentId: '1', title: '장소1', timeStart: '10:00', durationMin: 60, latitude: 37.5, longitude: 127 }],
+    }) } }).mockRejectedValue(overloaded());
+    const startedAt = Date.now();
+    const result = await generateCourse(baseInput());
+    expect(generateContent).toHaveBeenCalledTimes(3);
+    expect(Date.now() - startedAt).toBeLessThan(1_000);
+    expect(result).toMatchObject({ title: '첫 유효 코스', generationMode: 'ai' });
   });
 
   it('마지막 모델에는 남은 예산을 몰아준다 — 앞 모델은 짧게', async () => {
     generateContent
-      .mockRejectedValueOnce(overloaded())
       .mockRejectedValueOnce(overloaded())
       .mockResolvedValueOnce({ response: { text: () => JSON.stringify({
       title: '마지막 모델 코스', summary: '정상 코스',
@@ -157,11 +167,10 @@ describe('모델 체인 시간 예산 (2026-09-21 실측 반영)', () => {
     await generateCourse({ ...baseInput(), budgetMs: 50_000 });
 
     const timeouts = generateContent.mock.calls.map(([, opts]) => opts?.timeout);
-    expect(timeouts).toHaveLength(3);
+    expect(timeouts).toHaveLength(2);
     expect(timeouts[0]).toBeLessThanOrEqual(12_000);
-    expect(timeouts[1]).toBeLessThanOrEqual(12_000);
-    // 마지막은 앞 모델보다 확실히 크다(예전엔 셋 다 25초 고정이었다).
-    expect(timeouts[2]).toBeGreaterThan(25_000);
+    // 마지막은 앞 모델보다 확실히 크다(예전엔 모두 25초 고정이었다).
+    expect(timeouts[1]).toBeGreaterThan(25_000);
   });
 
   it('남은 예산이 바닥이면 부르지 않고 폴백한다 — 못 끝낼 호출에 시간을 쓰지 않는다', async () => {
