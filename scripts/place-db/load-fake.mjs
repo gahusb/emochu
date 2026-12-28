@@ -1,13 +1,10 @@
 // 가짜 장소 데이터를 PGlite(메모리)에 적재하고 테이블별 크기 · 핵심 조회 계획을 출력한다.
 // 실행: node scripts/place-db/load-fake.mjs [장소 수=10000] [시드=1]
 // 외부 호출 · 파일 쓰기 없음. NAS 의 실제 Postgres 17 에서 재려면 README 「크기 재기」.
-import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { PGlite } from '@electric-sql/pglite';
-import { postgis } from '@electric-sql/pglite-postgis';
+import { applySchema, createDb } from './db.mjs';
 import { generateFakeData } from './fake-data.mjs';
-
-const SCHEMA = fileURLToPath(new URL('./schema.sql', import.meta.url));
+import { SET_PRIMARY_SOURCES } from './sync.mjs';
 
 // 적재 순서 = FK 순서
 const TABLES = [
@@ -29,22 +26,6 @@ export const RADIUS_QUERY = `
   FROM place_candidate
   WHERE ST_DWithin(geog, ST_MakePoint($2, $1)::geography, $3) AND kind = $4 AND status = '영업 중'
   ORDER BY meters`;
-
-// PGlite + PostGIS(실험판 @electric-sql/pglite-postgis). NAS 는 postgis/postgis:17-3.7
-export function createDb() {
-  return new PGlite({ extensions: { postgis } });
-}
-
-// 대표 출처 기본 규칙(스키마 주석과 같다): tourapi.kor 가 있으면 그것, 없으면 last_seen_on 이 가장 최근인 출처
-export const SET_PRIMARY_SOURCES = `
-  UPDATE place p SET primary_source_id = s.id
-  FROM (SELECT DISTINCT ON (place_id) place_id, id FROM place_source
-        ORDER BY place_id, (source = 'tourapi.kor') DESC, last_seen_on DESC, id) s
-  WHERE s.place_id = p.id`;
-
-export async function applySchema(db) {
-  await db.exec(await readFile(SCHEMA, 'utf8'));
-}
 
 export async function loadData(db, data, batch = 2000) {
   for (const [table, key] of TABLES) {

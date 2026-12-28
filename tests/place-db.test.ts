@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import type { PGlite } from '@electric-sql/pglite';
 import { generateFakeData, RATIOS } from '../scripts/place-db/fake-data.mjs';
-import { applySchema, createDb, loadData, explainPick, explainRadius, PICK_QUERY, RADIUS_QUERY } from '../scripts/place-db/load-fake.mjs';
+import { applySchema, createDb } from '../scripts/place-db/db.mjs';
+import { loadData, explainPick, explainRadius, PICK_QUERY, RADIUS_QUERY } from '../scripts/place-db/load-fake.mjs';
 
 describe('place-db 가짜 데이터 생성기', () => {
   it('시드가 같으면 같은 데이터를 만든다', () => {

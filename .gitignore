@@ -66,3 +66,6 @@ design/*.html
 
 # 격리 PostgreSQL 권한 회귀 검사용 런타임·npm 캐시 (운영 DB 미사용)
 .scratch-sql/
+
+# 장소 DB 원본 파일 · 로컬 PGlite 데이터 — 공개 레포라 올리지 않는다(다시 받아 만들 수 있다)
+.place-db/

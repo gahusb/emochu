@@ -6,7 +6,7 @@
 
 | 일 | 검증 |
 |---|---|
-| 코드 변경(버그 · 재심사 대응 · 엔진 명세 구현) | `node loops/release-green/gate.mjs` GREEN · 테스트 수 ≥ 기준선(`loops/release-green/PROGRESS.md`) |
+| 코드 변경(버그 · 엔진 명세 구현) | `node loops/release-green/gate.mjs` GREEN · 테스트 수 ≥ 기준선(`loops/release-green/PROGRESS.md`) |
 | 마이그레이션 SQL 작성 | 파일만 · 로컬/격리 DB 적용 결과 · `scripts/check-course-access.sql` 로 권한 회귀 없음 |
 | 운영 생성 실측(지시가 있을 때만) | `node scripts/verify-live-course.mjs` — AI 호출 수 · `mode:` 기준 폴백 수를 그대로 적는다 |
 | 데이터 부서 수집 스크립트 | 표본 몇 건을 출처에서 다시 대조 · 행마다 출처 · 출처 ID · 확인일 |
@@ -30,7 +30,7 @@
 ## ⑤ 매니저에게
 
 **박재오가 정할 것**
-- 장소 DB 실험을 어디서 하나 — 로컬 Postgres(PGlite 는 9/11 SQL 검사에 쓴 적 있음) vs 별도 Supabase 프로젝트(ADR 0003 이 둘 다 허용). place-db 열린 질문 5 와 묶인다.
+- 장소 DB 실험을 어디서 하나 — 로컬 Postgres(PGlite 는 9/11 SQL 검사에 쓴 적 있음) vs 별도 Supabase 프로젝트. place-db 열린 질문 5 와 묶인다.
 - `000_baseline.sql` 을 위해 운영 DB 스키마 읽기(덤프)를 허락하나.
 - 다음 GREEN 기준선 확정을 위해 이 자리에서 `npm install` + 게이트 실행을 해도 되나.
 

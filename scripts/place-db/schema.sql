@@ -18,12 +18,14 @@ CREATE TABLE place (
   --   25(여행코스)는 장소가 아니라 적재하지 않는다(docs/weekend-app-design.md:81).
   --   39 의 카페 판정: 지금 엔진은 cat3 A05020900 + 이름 키워드(lib/weekend-ai.ts classifySpotRole).
   --   출처별 판정 규칙(인허가 · 상가 포함)은 food 초안 대기 — 그전엔 엔진 규칙을 쓴다.
+  --   음식 미분류 = 인허가 업태가 「기타」 · 빈 값이라 식사 · 카페를 못 가른 곳. 폐업 · 신규는 좇되 식사 후보로는 내지 않는다
   -- 엔진 역할(SpotRole)은 칼럼으로 두지 않고 kind 에서 유도한다 → 뷰 place_candidate.spot_role
-  kind             text NOT NULL CONSTRAINT place_kind_check CHECK (kind IN ('관광지','문화시설','축제','레포츠','숙박','쇼핑','음식점','카페','기타')),
+  kind             text NOT NULL CONSTRAINT place_kind_check CHECK (kind IN ('관광지','문화시설','축제','레포츠','숙박','쇼핑','음식점','카페','음식 미분류','기타')),
   name             text NOT NULL,
   address          text,
   tel              text,
   -- 지역 코드: 미정 — 공사 지역코드(areacode/sigungucode)와 법정동 중 무엇으로 통일할지 (PRD 질문 7).
+  --   첫 실데이터(상가)는 행정표준코드로 넣었다 — 서울 '11' · 동작구 '11590'.
   --   엔진은 도시 = 공사 areacode(lib/course-candidates.ts), 근처 = 반경으로 고른다(trip-planning Q5).
   region_sido      text,
   region_sigungu   text,
@@ -54,7 +56,7 @@ CREATE TABLE place (
   event_end        date,
   playtime_raw     text,
   -- 대표 출처 — 분류(cat1~3) · 소개문 · 이미지를 여기서 읽는다. FK 는 place_source 뒤에 건다.
-  -- 고르는 규칙: 미정 — PRD 질문 7. 지금 기본 = tourapi.kor 가 있으면 그것, 없으면 last_seen_on 이 가장 최근인 출처
+  -- 고르는 규칙: 미정 — PRD 질문 7. 지금 기본 = tourapi.kor 가 있으면 그것, 없으면 가장 최근 자료(source_as_of, 비면 last_seen_on)에서 보인 출처
   primary_source_id bigint,
   -- 두 장소를 하나로 묶으면 없어지는 쪽이 남는 쪽을 가리킨다 — 예전 id 참조가 깨지지 않게.
   -- 🔴 묶는 코드는 「최종 대상」만 가리킨다(A→B 뒤 B→C 면 A 도 C 로 고친다). 사슬은 CHECK 로 못 막는다
@@ -104,7 +106,8 @@ CREATE TABLE place_source (
   --   보도자료 · 공지는 근거라서 raw 와 place_change.evidence 에 링크로 남긴다.
   source_item_id    text NOT NULL,
   first_seen_on     date NOT NULL DEFAULT CURRENT_DATE,
-  last_seen_on      date NOT NULL DEFAULT CURRENT_DATE,  -- 이 출처를 훑어 다시 본 마지막 날(source_scan 이 성공한 날만)
+  last_seen_on      date NOT NULL DEFAULT CURRENT_DATE,  -- 이 출처를 훑어 다시 본 마지막 날(source_scan 이 성공한 날만) — 우리가 본 날
+  source_as_of      date,                       -- 그때 본 자료의 기준일(분기 파일의 6/30 · 9/30). 실시간 출처는 last_seen_on 과 같아 비운다
   -- 출처가 말한 것: 상태(예: 인허가 영업상태명) · 개업일(인허가일자) · 폐업일. 장소 상태는 여러 출처를 보고 정한다
   source_status     text,
   source_opened_on  date,
@@ -133,8 +136,8 @@ CREATE INDEX place_source_opened_idx ON place_source (source_opened_on) WHERE so
 ALTER TABLE place ADD CONSTRAINT place_primary_source_fk FOREIGN KEY (primary_source_id) REFERENCES place_source(id);
 
 -- 원본 좌표 → WGS84. 예: UPDATE place SET lat = ST_Y(w), lng = ST_X(w) FROM (SELECT source_point_wgs84(coord_x, coord_y, coord_srs) w ...)
--- 🔴 EPSG:5174(Bessel) 정확도 미확인 — PROJ 가 고른 데이텀 이동을 쓴다. 이동 없는 변환과 서울 한 점에서 약 308m 차이(v3 리포트).
---    어느 쪽이 인허가 좌표와 맞는지는 실데이터로 같은 장소의 공사 좌표(WGS84)와 대조해 정한다. PROJ 버전이 다르면 고르는 변환도 다를 수 있다.
+-- EPSG:5174(Bessel) 는 PROJ 가 고른 데이텀 이동으로 맞다 — 동작구 인허가 · 상가 2,521쌍 대조에서 중앙값 2.0m · 90% 9.0m · 99% 129m
+--   (이동을 빼면 중앙값 309m). 🔴 PGlite 의 PROJ 로 잰 값이다. NAS 로 옮기면 한 번 다시 잰다(2026-12-28 적재 리포트).
 CREATE FUNCTION source_point_wgs84(x double precision, y double precision, srs text) RETURNS geometry
   LANGUAGE sql IMMUTABLE STRICT
   AS $$ SELECT ST_Transform(ST_SetSRID(ST_MakePoint(x, y), split_part(srs, ':', 2)::int), 4326) $$;
@@ -146,6 +149,7 @@ CREATE TABLE source_scan (
   id                bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   source            text NOT NULL REFERENCES source_catalog(source),
   scope             text NOT NULL,              -- 훑은 범위 — 지역 코드 · 'all' · 오퍼레이션 이름 등
+  source_as_of      date,                       -- 자료 기준일. started_at(훑은 때)과 다르다 — 분기 파일은 몇 달 전 것일 수 있다
   started_at        timestamptz NOT NULL,
   finished_at       timestamptz,
   item_count        integer CONSTRAINT source_scan_count_nonnegative CHECK (item_count >= 0),
@@ -271,7 +275,7 @@ CREATE INDEX place_signal_sido_idx ON place_signal (region_sido, signal, period_
 CREATE INDEX place_signal_topic_idx ON place_signal (topic, signal, period_start) WHERE topic IS NOT NULL;
 
 -- ─── 엔진이 읽는 모양 ────────────────────────────────────────────────────────
--- spot_role = 엔진 SpotRole(lib/weekend-types.ts:89) — classifySpotRole 과 같은 대응. 축제 · 숙박은 엔진이 따로 다뤄 NULL.
+-- spot_role = 엔진 SpotRole(lib/weekend-types.ts:89) — classifySpotRole 과 같은 대응. 축제 · 숙박은 엔진이 따로 다뤄 NULL, 음식 미분류는 식사 후보가 아니라서 NULL.
 -- 좌표 없는 장소는 거리 점수 · 원본 대조를 못 하므로 뺀다. 상태는 호출하는 쪽이 고른다(C3).
 CREATE VIEW place_candidate AS
 SELECT p.id, p.kind,
