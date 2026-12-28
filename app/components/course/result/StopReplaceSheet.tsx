@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import { X, Loader2, MapPin } from 'lucide-react';
 import type { DbPlace } from '@/lib/weekend-types';
-import { checkedLabel } from './dbPlace';
+import { checkedLabel, distanceText } from './dbPlace';
 
 export interface AlternativeSpot {
   contentId: string;
@@ -182,10 +182,7 @@ export default function StopReplaceSheet({
                         <p className="text-xs text-ink-3 break-keep">{checkedLabel(it.dbPlace)}</p>
                       </>
                     )}
-                    {/* DB 가게는 이유 문장이 이미 거리를 말하는 경우가 많다. */}
-                    {!it.dbPlace?.reasons.some((reason) => reason.includes('직선으로')) && (
-                      <p className="text-xs text-ink-4 mt-0.5">원래 자리에서 {it.detourKm}km</p>
-                    )}
+                    <p className="text-xs text-ink-3 mt-0.5">원래 자리에서 직선 약 {distanceText(it.detourKm * 1000)}</p>
                   </div>
                   {picking === it.contentId && (
                     <Loader2 size={16} className="animate-spin text-brand flex-shrink-0" aria-hidden="true" />
