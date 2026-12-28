@@ -4,10 +4,10 @@ import Image from 'next/image';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Lightbulb, Route, Navigation, Phone, Repeat2, ChevronUp, ChevronDown, MapPin } from 'lucide-react';
-import type { CourseStop } from '@/lib/weekend-types';
+import { isDbOnly, type CourseStop } from '@/lib/weekend-types';
 import { getRoleInfo } from '@/lib/course-role';
 import { formatTimeRange } from './formatTime';
-import { checkedLabel, getDbPlace, isDbOnly, naverMapSearchUrl } from './dbPlace';
+import { checkedLabel, naverMapSearchUrl } from './dbPlace';
 import BarrierFreeNotice from '@/app/components/BarrierFreeNotice';
 import { HOURS_LABELS } from '@/lib/course-hours-summary';
 
@@ -31,12 +31,10 @@ export default function StopCard({
 }: Props) {
   const router = useRouter();
   const [failedImage, setFailedImage] = useState<string | null>(null);
-  const { role, colorHex, label: roleLabel } = getRoleInfo(stop);
-  const dbPlace = getDbPlace(stop);
-  // 우리 DB 에는 「맛집」이라고 부를 근거가 없다.
-  const label = dbPlace && role === 'food' ? '음식점' : roleLabel;
+  const { colorHex, label } = getRoleInfo(stop);
+  const { dbPlace } = stop;
   // 상세 화면은 공사 번호로만 열린다.
-  const hasDetail = !isDbOnly(stop);
+  const hasDetail = !isDbOnly(stop.contentId);
   const reasons = dbPlace?.reasons.slice(0, 2) ?? [];
   const timeRange = formatTimeRange(stop.timeStart, stop.durationMin);
 
@@ -119,9 +117,9 @@ export default function StopCard({
           {stop.whyNow && (
             <p className="text-xs font-semibold text-brand mb-2">{stop.whyNow}</p>
           )}
-          {reasons.map((reason) => <p key={reason} className="text-sm text-ink-2 break-words">{reason}</p>)}
+          {reasons.map((reason) => <p key={reason} className="text-sm text-ink-2 break-keep break-words">{reason}</p>)}
           {/* DB 가게의 description 은 서버가 이유 문장으로 채운다. 같은 말을 두 번 하지 않는다. */}
-          {(hasDetail || reasons.length === 0) && <p className="text-sm text-ink-2 line-clamp-3">{stop.description}</p>}
+          {hasDetail && <p className="text-sm text-ink-2 line-clamp-3">{stop.description}</p>}
           {dbPlace && <p className="text-xs text-ink-3 break-keep">{checkedLabel(dbPlace)}</p>}
           {stop.transitInfo && (
             <p className="text-xs text-ink-3 flex items-center gap-1">

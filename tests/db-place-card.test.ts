@@ -1,18 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { CourseData, CourseStop } from '@/lib/weekend-types';
-import type { DbPlace } from '@/app/components/course/result/dbPlace';
+import type { CourseData, CourseStop, DbPlace } from '@/lib/weekend-types';
 import StopCard from '@/app/components/course/result/StopCard';
 import CourseEvidence from '@/app/components/course/result/CourseEvidence';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
-const stop = (overrides: Partial<CourseStop> & { dbPlace?: DbPlace }) => ({
+const stop = (overrides: Partial<CourseStop>) => ({
   order: 1, contentId: '100001', title: '예시 음식점', timeStart: '12:00', durationMin: 60,
   description: '공사 소개문', tip: '', latitude: 37.5, longitude: 126.95, isFestival: false,
   contentTypeId: '39', openStatus: 'unknown', hoursStatus: 'unknown', ...overrides,
-}) as CourseStop;
+}) satisfies CourseStop;
 
 const dbPlace: DbPlace = {
   id: 101, sourceName: '예시 상가정보', sourceDate: '2026-09-30', lastCheckedOn: '2026-10-05',

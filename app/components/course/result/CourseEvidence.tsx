@@ -1,7 +1,6 @@
-import type { CourseAdjustment, CourseData } from '@/lib/weekend-types';
+import { isDbOnly, type CourseAdjustment, type CourseData } from '@/lib/weekend-types';
 import Container from '@/app/components/ui/Container';
 import { courseHoursCounts } from '@/lib/course-hours-summary';
-import { getDbPlace, isDbOnly } from './dbPlace';
 
 const adjustmentLabels: Record<CourseAdjustment['kind'], string> = {
   meal_added: '식사 보완', shorter_leg: '긴 이동 구간 보완',
@@ -13,8 +12,8 @@ const adjustmentLabels: Record<CourseAdjustment['kind'], string> = {
 export default function CourseEvidence({ course }: { course: CourseData }) {
   const evidence = course.verification;
   if (!evidence) return null; // 기존 저장 코스에 소급해 검증 완료 표시를 하지 않는다.
-  const dbStops = course.stops.filter(isDbOnly);
-  const dbSources = [...new Set(dbStops.flatMap(s => getDbPlace(s)?.sourceName ?? []))].join(', ');
+  const dbStops = course.stops.filter(s => isDbOnly(s.contentId));
+  const dbSources = [...new Set(dbStops.flatMap(s => s.dbPlace?.sourceName ?? []))].join(', ');
   const sourced = course.stops.filter(s => s.source === 'tourapi').length;
   const tourTotal = course.stops.length - dbStops.length;
   const checked = [
