@@ -14,6 +14,7 @@ export type CourseStage =
   | 'collect'        // 후보·날씨·축제·숙박 병렬 수집
   | 'enrich'         // detailIntro2 편의시설 보강
   | 'score'          // 사전 스코어링·다양성
+  | 'foods'          // 장소 DB 읽기를 기다린 시간(동작구 코스만)
   | 'accessibility'  // 무장애(KorWithService2) 조회·필터
   | 'ai'             // Gemini 코스 생성(또는 타임아웃 폴백)
   | 'finalize'       // 원본 대조·시간표 보정·보완

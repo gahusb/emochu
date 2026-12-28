@@ -1,4 +1,4 @@
-import type { CourseData } from './weekend-types';
+import { isDbOnly, type CourseData } from './weekend-types';
 import { classifySpotRole, crossValidateContentIds, haversineKm, matchesElement, type CourseGenerationInput } from './weekend-ai';
 import { festivalRunsOn, getTripDates } from './trip-context';
 import { validateComposition } from './course-composition';
@@ -10,6 +10,7 @@ import { repairFestivalDurations, repairFestivalSessions } from './course-festiv
 import { repairTimeBudget } from './course-budget';
 import { stopHoursStatus } from './course-hours';
 import { courseHoursCounts } from './course-hours-summary';
+import { toDbPlace } from './food-recommend';
 
 import { minutes, repairSchedule, scheduleWarnings } from './course-timing';
 export { repairSchedule, scheduleWarnings } from './course-timing';
@@ -68,8 +69,12 @@ export function finalizeCourse(course: CourseData, input: CourseGenerationInput,
   // 식사로 대체되어 사라진 축제의 시간 보완 배지를 남기지 않는다.
   adjustments = adjustments.filter((a, i, all) => stops.some(s => s.contentId === a.contentId) && all.findIndex(b => b.kind === a.kind && b.contentId === a.contentId) === i);
   if (adjustments.length) changed = true;
-  if (adjustments.some(a => a.kind === 'shorter_leg')) warnings.add('긴 이동 구간을 줄이기 위해 가까운 같은 역할의 관광 후보로 바꿨어요. 실제 길찾기를 확인해주세요.');
-  if (adjustments.some(a => a.kind === 'meal_added')) warnings.add('누락된 식사를 관광정보의 음식점 후보로 보완했어요. 추가·변경된 장소와 운영시간을 확인해주세요.');
+  // 넣은 가게가 어느 자료에서 왔는지에 맞춰 말한다.
+  for (const a of adjustments) {
+    const fromDb = isDbOnly(a.contentId);
+    if (a.kind === 'shorter_leg') warnings.add(`긴 이동 구간을 줄이기 위해 가까운 같은 역할의 ${fromDb ? '가게로' : '관광 후보로'} 바꿨어요. 실제 길찾기를 확인해주세요.`);
+    if (a.kind === 'meal_added') warnings.add(`누락된 식사를 ${fromDb ? '상가·인허가 정보의 음식점으로' : '관광정보의 음식점 후보로'} 보완했어요. 추가·변경된 장소와 운영시간을 확인해주세요.`);
+  }
   if (adjustments.some(a => a.kind === 'festival_timing')) warnings.add('원본에 명시된 행사 시작 시각·회차당 소요시간을 반영했어요. 실제 운영과 예약은 확인해주세요.');
   for (const change of adjustments.filter(a => a.kind === 'festival_meal')) warnings.add(`${change.previousTitle}: 식사 시간과 겹치는 축제 대신 음식점을 넣었어요. 같은 날 다른 축제는 유지했으며 예약·운영을 보장하지 않아요.`);
   for (const change of adjustments.filter(a => a.kind === 'budget_trim')) warnings.add(`${change.previousTitle}: 선택한 시간 예산에 맞춰 마지막 선택 관광을 제외했어요. 다른 볼거리와 식사·휴식 시간은 유지했어요.`);
@@ -105,6 +110,13 @@ export function finalizeCourse(course: CourseData, input: CourseGenerationInput,
   stops.forEach((stop, i) => {
     stop.order = i + 1;
     stop.transitInfo = undefined;
+    const spot = pool.find(c => c.contentId === stop.contentId);
+    if (spot?.db) {
+      const before = stops[i - 1];
+      stop.dbPlace = toDbPlace({ ...spot, db: spot.db }, before ? { name: before.title, lat: before.latitude, lng: before.longitude } : { ...input.departure, name: '출발지' }, { companion: input.companion, dates });
+      // DB 에만 있는 가게는 AI 가 아는 것이 없다. 지어낸 말이 남지 않게 틀 문장만 둔다.
+      if (isDbOnly(stop.contentId)) Object.assign(stop, { description: stop.dbPlace.reasons.join(' '), tip: '', hook: undefined, whyNow: undefined });
+    }
     if (i === 0) return;
     const prev = stops[i - 1];
     const km = haversineKm(prev.latitude, prev.longitude, stop.latitude, stop.longitude);

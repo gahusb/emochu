@@ -10,6 +10,8 @@ import { fetchSuggestionsForLimitError } from '@/lib/course-community';
 import { getCurrentUserId } from '@/lib/auth';
 import { formatDateYMD, getNextWeekend } from '@/lib/tour-api';
 import { collectCandidates, collectFestivals, collectStays } from '@/lib/course-candidates';
+import { loadFoodPlaces } from '@/lib/food-places';
+import { mayUseFoodPlaces, selectWithFoodPlaces } from '@/lib/food-recommend';
 import { getWeekendForecast } from '@/lib/weather-api';
 import { fetchBarrierFree } from '@/lib/barrier-free-api';
 import { type Element5 } from '@/lib/saju';
@@ -46,7 +48,7 @@ import type {
   CourseData,
   VisitDay,
 } from '@/lib/weekend-types';
-import { MOOD_OPTIONS, CITY_OPTIONS } from '@/lib/weekend-types';
+import { MOOD_OPTIONS, CITY_OPTIONS, isDbOnly } from '@/lib/weekend-types';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -285,6 +287,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // 장소 DB(지금은 동작구)는 출발지나 후보가 그 지역일 때만 읽는다. 보강과 함께 돌려 대기가 늘지 않게 한다.
+    // 실패하면 던지지 않고 null 이다 — 그때는 공사 후보만으로 만든다.
+    const usesFoodPlaces = mayUseFoodPlaces(req, candidates);
+    const foodPlacesPromise = usesFoodPlaces ? loadFoodPlaces() : null;
+
     // 1.5. 편의시설 정보 보강 (detailIntro 병렬 조회, 상위 20개)
     // family 동행자는 유모차/키즈시설 정보가 핵심, 그 외에도 주차 정보 유용
     // 외부 API 지연이 maxDuration(60s)을 잠식하지 않도록 상한을 둔다. 초과 시 보강 없이 진행.
@@ -310,7 +317,7 @@ export async function POST(request: NextRequest) {
     }
 
     // 2. 사전 스코어링 + 다양성 보장
-    const ranked = timer.trackSync('score', () => scoreAndRankCandidates(
+    let ranked = timer.trackSync('score', () => scoreAndRankCandidates(
       candidates,
       req.preferences,
       req.companion,
@@ -321,6 +328,27 @@ export async function POST(request: NextRequest) {
       // 🔑 「오늘의 오행」만 넘긴다 — 매일 바뀌는 축이라야 같은 사람이 다른 날 다른 코스를 받는다.
       req.saju?.todayElement,
     ));
+
+    // 2.5. 식사 · 카페 자리를 장소 DB 로 고른다. 동작구와 관계없는 코스는 ranked 가 그대로 돌아온다.
+    let repairCandidates = candidates;
+    if (foodPlacesPromise) {
+      const places = await timer.track('foods', () => foodPlacesPromise);
+      try {
+        if (places) {
+          const selected = selectWithFoodPlaces({
+            ranked, candidates, places, departure: req, weather,
+            preferences: req.preferences, companion: req.companion, duration: req.duration,
+            feeling: req.feeling, visitDay: req.visitDay, todayElement: req.saju?.todayElement,
+          });
+          ({ candidates: ranked, repairCandidates } = selected);
+          console.info(`[이모추API] 장소 DB 식사 자리: ${selected.note}`);
+        }
+        timer.note('foodDb', places ? 'used' : 'unavailable');
+      } catch (foodErr) {
+        timer.note('foodDb', 'failed');
+        console.warn('[이모추API] 장소 DB 식사 자리 고르기 실패 → 공사 후보로 진행:', foodErr);
+      }
+    }
 
     // 3. AI 코스 생성
     // 출발지/목적지 이름 결정
@@ -343,7 +371,7 @@ export async function POST(request: NextRequest) {
     const needs = req.accessibility;
     if (needs && needs.length > 0) {
       await timer.track('accessibility', async () => {
-        bfInfo = await fetchBarrierFree(ranked.map(c => c.contentId));
+        bfInfo = await fetchBarrierFree(ranked.map(c => c.contentId).filter(id => !isDbOnly(id)));
         ranked2 = filterByAccessibility(ranked, needs, bfInfo).map((spot) => ({
           ...spot,
           barrierFree: bfInfo.get(spot.contentId),
@@ -359,7 +387,7 @@ export async function POST(request: NextRequest) {
       preferences: req.preferences,
       feeling: req.feeling,
       candidates: ranked2,
-      repairCandidates: candidates,
+      repairCandidates,
       festivals,
       stays,
       weather,

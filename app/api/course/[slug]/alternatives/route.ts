@@ -9,7 +9,7 @@
 //    편집할 수 없는 사람이 반복해서 부를 수 있게 두지 않는다.
 
 import { NextRequest, NextResponse } from 'next/server';
-import { authorizeEdit, findAlternatives } from '@/lib/course-edit';
+import { authorizeEdit, findAlternatives, stopIds } from '@/lib/course-edit';
 
 export const runtime = 'nodejs';
 export const maxDuration = 30;
@@ -38,7 +38,9 @@ export async function GET(
   }
 
   try {
-    const alternatives = await findAlternatives(target, stops.map((s) => s.contentId));
+    const alternatives = await findAlternatives(target, stopIds(stops), {
+      companion: course.companion, visitDates: course.courseData.verification?.visitDates,
+    });
     return NextResponse.json({ alternatives });
   } catch (err) {
     console.error('[이모추API] 대체 후보 조회 실패:', err);

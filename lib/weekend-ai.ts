@@ -18,7 +18,8 @@ import type {
   VisitDay,
   SpotRole,
 } from './weekend-types';
-import { ACCESSIBILITY_LABELS } from './weekend-types';
+import { ACCESSIBILITY_LABELS, isDbOnly } from './weekend-types';
+import type { FoodPlace } from './food-places';
 import type { Element5 } from './saju';
 import { parseRestDate, visitDayToIndex } from './opening-hours';
 import { buildCourseSchema } from './course-schema';
@@ -63,6 +64,10 @@ export interface ScoredSpot {
   closedWeekdays?: number[] | null;   // 파싱된 휴무 요일. null=판정 불가
   /** 접근성 조건을 선택한 요청에서만 채운 한국관광공사 무장애 원본 정보. */
   barrierFree?: BarrierFreeInfo;
+  /** 장소 DB 가 정한 역할. 있으면 이름 · 분류로 다시 짐작하지 않는다. */
+  role?: SpotRole;
+  /** 장소 DB 의 같은 가게. contentId 가 'db:' 면 DB 에만 있다. */
+  db?: FoodPlace;
 }
 
 export interface FestivalCandidate {
@@ -521,6 +526,7 @@ export type { SpotRole } from './weekend-types';
 const CAT3_CAFE = 'A05020900';
 
 export function classifySpotRole(spot: ScoredSpot): SpotRole {
+  if (spot.role) return spot.role;
   // 39=음식점
   if (spot.contentTypeId === 39) {
     // 🔴 예전에는 `cat2 === 'A0502'` 를 카페 조건으로 썼는데, A0502 는 카페가 아니라
@@ -553,6 +559,12 @@ const ROLE_SLOTS: Record<Duration, Record<SpotRole, number>> = {
   leisurely: { attraction: 2, restaurant: 2, cafe: 2, activity: 1, culture: 1 },
   overnight: { attraction: 5, restaurant: 4, cafe: 3, activity: 3, culture: 3 },
 };
+
+/** 역할별로 AI 에 보내는 수. activity(레포츠)는 모험적/에너지 기분일 때만 포함해 등산·레포츠 추천을 막는다. */
+export function roleSlots(duration: Duration, feeling?: Feeling): Record<SpotRole, number> {
+  const base = ROLE_SLOTS[duration];
+  return feeling === 'adventurous' || feeling === 'excited' ? base : { ...base, activity: 0 };
+}
 
 /** 방문일 휴무 페널티. 최대 획득 가능 점수(약 134)를 단독으로 상회해 사실상 배제한다. */
 const CLOSED_PENALTY = -200;
@@ -594,10 +606,8 @@ export function scoreAndRankCandidates(
 }
 
 function diversifyByRole(scored: ScoredSpot[], duration: Duration, feeling?: Feeling): ScoredSpot[] {
-  const base = ROLE_SLOTS[duration];
-  // activity(레포츠) 슬롯은 모험적/에너지 기분일 때만 포함. 그 외엔 0으로 줄여 등산·레포츠 추천을 차단
-  const isActiveMode = feeling === 'adventurous' || feeling === 'excited';
-  const slots: Record<SpotRole, number> = isActiveMode ? base : { ...base, activity: 0 };
+  const slots = roleSlots(duration, feeling);
+  const isActiveMode = slots.activity > 0;
 
   // 역할별 버킷 (점수순 정렬)
   const buckets: Record<SpotRole, ScoredSpot[]> = {
@@ -654,6 +664,7 @@ function diversifyByRole(scored: ScoredSpot[], duration: Duration, feeling?: Fee
 function formatFacilities(spot: ScoredSpot): string {
   const parts: string[] = [];
 
+  if (isDbOnly(spot.contentId)) parts.push(`${spot.db?.category ? `업종: ${spot.db.category} | ` : ''}운영시간 미확인`);
   // 운영시간
   if (spot.usetime) parts.push(`운영: ${spot.usetime}`);
   // 쉬는날 — AI가 방문일과 대조할 수 있도록 원문 그대로 노출
@@ -733,7 +744,9 @@ ${input.stays.map((s, i) =>
   `${i + 1}. [${s.contentId}] ${s.title} | ${s.addr1} | 위도 ${s.latitude} 경도 ${s.longitude}${s.tel ? ` | ${s.tel}` : ''}`
 ).join('\n')}` : ''}
 
-위 조건과 후보를 기반으로 최적의 코스를 JSON으로 만들어주세요.`;
+${input.candidates.some(c => isDbOnly(c.contentId)) ? `⚠️ contentId 가 "db:" 로 시작하는 가게는 이름·업종·위치만 확인됐습니다. contentId 는 "db:" 까지 그대로 쓰고, 맛·인기·분위기·메뉴를 지어내지 마세요. 코스 제목·요약에서도 이 가게를 맛집이라고 부르지 마세요.
+
+` : ''}위 조건과 후보를 기반으로 최적의 코스를 JSON으로 만들어주세요.`;
 }
 
 // ─── JSON 파싱 & 검증 ───
@@ -852,7 +865,8 @@ export function crossValidateContentIds(
     stop.role = candidate ? classifySpotRole(candidate) : undefined;
     stop.openStatus = 'unknown';
     stop.hoursStatus = 'unknown';
-    stop.source = 'tourapi';
+    stop.source = isDbOnly(source.contentId) ? 'placedb' : 'tourapi';
+    stop.dbPlace = undefined; // 최종 순서가 정해진 뒤 finalizeCourse 가 붙인다
   }
 }
 
@@ -939,7 +953,7 @@ export async function enrichWithFacilities(
   spots: ScoredSpot[],
   maxEnrich: number = 20,
 ): Promise<void> {
-  const targets = spots.slice(0, maxEnrich);
+  const targets = spots.filter(s => !isDbOnly(s.contentId)).slice(0, maxEnrich);
 
   const results = await Promise.allSettled(
     targets.map(spot =>

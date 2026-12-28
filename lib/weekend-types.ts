@@ -241,11 +241,35 @@ export interface FacilityInfo {
   barrierFree?: BarrierFreeInfo;
 }
 
+/** 장소 DB 가 이 가게에 대해 아는 것. 문장은 서버가 틀로 만든다 — 화면은 그대로 보여 준다. */
+export interface DbPlace {
+  /** 장소 DB 번호. DB 에만 있는 가게는 contentId 가 'db:<이 번호>' 다. */
+  id: number;
+  /** 예: 소상공인시장진흥공단 상가(상권)정보 */
+  sourceName: string;
+  /** 자료 기준일 YYYY-MM-DD. 우리가 확인한 날이 아니다. */
+  sourceDate: string;
+  /** 영업 상태를 마지막으로 확인한 날 YYYY-MM-DD. 없으면 「확인 필요」로 보인다. */
+  lastCheckedOn?: string;
+  /** 추천 이유 1~2개. 완성된 한국어 문장이다. */
+  reasons: string[];
+  /** 지도 검색에 이름과 함께 쓰는 동네(예: 동작구). 주소에서 못 읽으면 없다. */
+  area?: string;
+}
+
+/** 공사 번호가 없고 우리 장소 DB 에만 있는 가게인가. 공사 상세 · 무장애 조회에 쓰면 안 되는 번호다. */
+export const isDbOnly = (contentId: string) => contentId.startsWith('db:');
+
 export interface CourseStop {
   /** 후보의 분류·키워드가 여행일 오행 매칭 규칙에 맞을 때만 true. */
   themeMatched?: boolean;
-  /** 생성 서버가 후보 ID 및 원본 필드를 대조한 장소에만 붙인다. 영업 보장은 아니다. */
-  source?: 'tourapi';
+  /**
+   * 생성 서버가 후보 ID 및 원본 필드를 대조한 장소에만 붙인다. 영업 보장은 아니다.
+   * tourapi = 한국관광공사 원본(사진 · 운영시간), placedb = 우리 장소 DB 에만 있는 가게(사진 · 운영시간 없음, contentId 는 'db:<번호>').
+   */
+  source?: 'tourapi' | 'placedb';
+  /** 우리 장소 DB 에 있는 가게면 붙는다. source 가 tourapi 여도 DB 와 같은 가게면 있다. */
+  dbPlace?: DbPlace;
   order: number;
   contentId: string;
   title: string;

@@ -29,7 +29,7 @@ describe('getRoleInfo / roleLabel', () => {
   it('role 메타·라벨', () => {
     expect(getRoleInfo({ ...base, isStay: true }).label).toBe('숙박');
     expect(getRoleInfo({ ...base, contentTypeId: '12' }).role).toBe('spot');
-    expect(roleLabel('food')).toBe('맛집');
+    expect(roleLabel('food')).toBe('음식점');
     expect(roleLabel('festival')).toBe('축제');
   });
 });
