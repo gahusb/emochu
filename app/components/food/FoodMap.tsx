@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { ROLE_MAP } from '@/lib/course-role';
-import type { FoodMapPlace } from './types';
+import type { FoodMapPlace } from '@/lib/food-map';
 
 interface Props {
   places: FoodMapPlace[];
@@ -136,7 +136,7 @@ export default function FoodMap({ places, selected, follow, onSelect, onOpenSpot
     // 모바일은 지도를 위에 붙여 두고 목록이 그 아래로 지나간다.
     <div className="sticky top-14 z-20 -mx-5 bg-surface-base px-5 py-2 lg:top-20 lg:z-0 lg:order-2 lg:m-0 lg:self-start lg:p-0">
     <div className="relative h-[34dvh] min-h-52 overflow-hidden rounded-lg border border-line bg-surface-sunken lg:h-[calc(100dvh-7rem)]">
-      <div ref={boxRef} className="h-full w-full" aria-label="먹을 곳 지도. 같은 가게를 목록에서도 고를 수 있어요." role="region" />
+      <div ref={boxRef} className="h-full w-full" aria-label="음식점 · 카페 지도. 같은 가게를 목록에서도 고를 수 있어요." role="region" />
       {phase === 'loading' && <p role="status" className="absolute inset-0 flex items-center justify-center bg-surface-sunken text-sm text-ink-2">지도를 불러오는 중이에요…</p>}
     </div>
     </div>

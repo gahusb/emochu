@@ -8,7 +8,7 @@ import { koreanDate } from '@/app/components/course/result/dbPlace';
 import FoodMap from './FoodMap';
 import FoodRow from './FoodRow';
 import { filterFoods, groupCounts, metersBetween, NO_FILTER, sortFoods, type FoodFilter, type Point } from './food-filter';
-import type { FoodMapResponse } from './types';
+import type { FoodMapResponse } from '@/lib/food-map';
 
 const PAGE = 30;
 const selectClass = 'min-h-11 w-full min-w-0 rounded-md border border-line bg-surface-elevated px-2 text-sm sm:w-auto sm:px-3 font-semibold text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
@@ -83,18 +83,18 @@ export default function FoodPageShell() {
 
   return (
     <Container className="py-5 lg:py-8">
-      <h1 className="text-2xl font-bold text-ink-1 lg:text-3xl" style={{ fontFamily: 'var(--font-display)' }}>먹을 곳</h1>
-      <p className="mt-1.5 text-sm text-ink-3 break-keep">지금은 서울 동작구만 볼 수 있어요. 공공 자료를 모은 목록이고 맛을 평가한 순위는 아니에요.</p>
+      <h1 className="text-2xl font-bold text-ink-1 lg:text-3xl" style={{ fontFamily: 'var(--font-display)' }}>맛집</h1>
+      <p className="mt-1.5 text-sm text-ink-3 break-keep">동작구 음식점 · 카페를 지도에서 찾아보세요. 공공 자료를 모은 목록이고 맛을 평가한 순위는 아니에요.</p>
 
       {error ? (
         <div role="alert" className="py-12 text-center">
-          <h2 className="font-bold text-ink-1">먹을 곳 정보를 불러오지 못했어요</h2>
+          <h2 className="font-bold text-ink-1">맛집 정보를 불러오지 못했어요</h2>
           <p className="mt-2 mb-5 text-sm text-ink-3 break-keep">가게가 없다는 뜻은 아니에요. 잠시 후 다시 확인해주세요.</p>
           <Button variant="secondary" onClick={() => { setError(false); setRetry((n) => n + 1); }}>다시 불러오기</Button>
         </div>
       ) : !data ? (
         <div aria-busy="true" className="mt-4 space-y-2">
-          <p role="status" className="sr-only">먹을 곳을 불러오는 중이에요</p>
+          <p role="status" className="text-sm text-ink-3">음식점 · 카페를 불러오는 중이에요</p>
           <div className="skeleton h-[34dvh]" />
           {Array.from({ length: 4 }, (_, i) => <div key={i} className="skeleton h-16" />)}
         </div>
@@ -167,7 +167,7 @@ export default function FoodPageShell() {
               )}
 
               <div className="mt-6 border-t border-line pt-4 text-xs leading-relaxed text-ink-3 break-keep">
-                <h2 className="font-semibold text-ink-2">먹을 곳 자료</h2>
+                <h2 className="font-semibold text-ink-2">음식점 · 카페 자료</h2>
                 <ul className="mt-1 space-y-0.5">
                   {data.sources.map((s) => <li key={s.name}>{s.attribution} · {koreanDate(s.asOf)} 기준</li>)}
                 </ul>

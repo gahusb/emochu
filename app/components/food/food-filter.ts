@@ -1,4 +1,4 @@
-import type { FoodGroup, FoodMapPlace } from './types';
+import type { FoodGroup, FoodMapPlace } from '@/lib/food-map';
 
 export interface FoodFilter {
   role: 'all' | FoodMapPlace['role'];

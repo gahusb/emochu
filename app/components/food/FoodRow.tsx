@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { ChevronDown, MapPin } from 'lucide-react';
 import { ROLE_MAP } from '@/lib/course-role';
 import { checkedLabel, distanceText, naverMapSearchUrl } from '@/app/components/course/result/dbPlace';
-import type { FoodMapPlace } from './types';
+import type { FoodMapPlace } from '@/lib/food-map';
 
 interface Props {
   place: FoodMapPlace;

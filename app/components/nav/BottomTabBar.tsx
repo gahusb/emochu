@@ -8,7 +8,7 @@ const TABS = [
   { href: '/', label: '홈', icon: Home, match: (p: string) => p === '/' },
   { href: '/course', label: '코스', icon: Sparkles, match: (p: string) => p.startsWith('/course') },
   { href: '/festival', label: '축제', icon: PartyPopper, match: (p: string) => p.startsWith('/festival') },
-  { href: '/food', label: '먹을 곳', icon: Utensils, match: (p: string) => p.startsWith('/food') },
+  { href: '/food', label: '맛집', icon: Utensils, match: (p: string) => p.startsWith('/food') },
 ];
 
 export default function BottomTabBar() {
