@@ -1,0 +1,88 @@
+# 런북 — 동작구 맛집 표 올리기 (food-places-publish)
+
+> 실행 = 박재오. 준비 · 검증 = 개발. 표 = 운영 Supabase 의 `wk_food_places`(마이그레이션 `018`).
+> 장소 DB 원장(이 PC 의 `.place-db/main`)을 서비스가 읽는 표로 복사한다. 원장이 정본이고 표는 사본이다.
+> 이 표에 문제가 생겨도 코스 생성은 멈추지 않는다. 표가 없거나 비면 지금처럼 공사 후보로 만든다.
+
+처음 한 번은 1 → 2 → 3 → 4 순서로 한다. 다음부터는 원장을 점검한 뒤 2 → 3 → 4 만 한다.
+
+## 준비 — 터미널 하나를 열고 끝까지 같은 창에서 한다
+
+PowerShell 에서:
+
+```powershell
+cd C:\Users\jaeoh\orca\workspaces\emochu\engineering
+$ref = "<프로젝트 ref>"
+$env:NEXT_PUBLIC_SUPABASE_URL = "https://$ref.supabase.co"
+$env:SUPABASE_SERVICE_ROLE_KEY = Read-Host "service_role 키"
+```
+
+- `<프로젝트 ref>` 는 Supabase 대시보드에서 **emochu 운영 프로젝트**를 연 주소 `supabase.com/dashboard/project/` 뒤의 20자다. `.env.local` 에서 복사하지 않는다. 옛 프로젝트를 가리킨 적이 있다.
+- 키는 같은 프로젝트의 Settings → API Keys 에 있다. `Read-Host` 로 넣으면 명령 기록에 남지 않는다. 파일이나 채팅에 붙여 넣지 않는다.
+
+## 1. 표 만들기 (처음 한 번)
+
+1. 대시보드에서 **주소의 ref 가 위와 같은지** 보고 SQL Editor 를 연다.
+2. `supabase/migrations/018_food_places.sql` 전체를 붙여 넣고 한 번에 실행한다.
+3. `Success` 가 나오면 된다. 오류가 나면 전부 취소된 것이다. 메시지를 개발에 그대로 전한다.
+
+`relation "wk_food_places" already exists` 는 이미 만들었다는 뜻이다. 2번으로 간다.
+
+## 2. 미리보기
+
+```powershell
+node scripts/place-db/export-service.mjs --project $ref
+```
+
+아무것도 쓰지 않는다. 볼 것:
+
+- `원장` 줄의 행 수와 상태별 수가 마지막 적재 리포트와 같은가. 처음이면 4,291행(영업 중 2,666 · 미확인 1,497 · 폐업 128)이다.
+- `서비스 표` 줄이 처음이면 `0행 → 4291행 · 새로 4291`, 다음부터는 그 주에 바뀐 만큼만 나온다.
+
+## 3. 올리기
+
+```powershell
+node scripts/place-db/export-service.mjs --project $ref --write
+```
+
+`올렸다. 다시 세어 원장과 같은 것을 확인했다.` 가 나와야 끝이다.
+한 번에 바뀌므로 중간에 끊겨도 옛 내용이 그대로 남는다. 끊겼으면 2번부터 다시 한다.
+
+**거부하는 경우** — 억지로 넘기는 옵션은 없다. 개발에 알린다.
+
+| 메시지 | 뜻 |
+|---|---|
+| `대상이 다르다` | 환경변수의 주소가 `--project` 와 다른 프로젝트다 |
+| `마지막 점검이 멈춘 출처가 있어` | 원장 점검이 이상을 보고 멈춘 상태다 |
+| `행 수가 … 로 줄었다` · `사라지는 행이 …` | 5% 넘게 준다. 원장은 폐업해도 행을 지우지 않으므로 정상이면 줄지 않는다 |
+| `같은 번호인데 이름과 주소가 모두 다른 행` | 원장을 새로 만들어 번호가 바뀌었다. 저장된 코스가 가리키는 가게가 달라진다 |
+
+🔴 한 번 올린 뒤에는 원장(`.place-db/main`)을 지우고 새로 만들지 않는다. 재점검은 같은 폴더에 `load-food.mjs` 를 다시 돌린다.
+
+## 4. 확인
+
+SQL Editor 에서:
+
+```sql
+SELECT status, count(*), max(source_as_of) AS 자료기준일 FROM public.wk_food_places GROUP BY status;
+
+-- 넷 다 false 여야 한다(익명 · 로그인 사용자 차단)
+SELECT has_table_privilege('anon', 'public.wk_food_places', 'SELECT') AS anon_표,
+       has_table_privilege('authenticated', 'public.wk_food_places', 'SELECT') AS auth_표,
+       has_function_privilege('anon', 'public.wk_replace_food_places(jsonb,boolean)', 'EXECUTE') AS anon_함수,
+       has_function_privilege('authenticated', 'public.wk_replace_food_places(jsonb,boolean)', 'EXECUTE') AS auth_함수;
+```
+
+끝나면 창을 닫거나 `Remove-Item Env:SUPABASE_SERVICE_ROLE_KEY` 로 키를 지운다.
+
+## 5. 되돌리기
+
+| 하고 싶은 것 | 방법 |
+|---|---|
+| 추천에서 바로 빼기(표는 남김) | SQL Editor 에서 `TRUNCATE public.wk_food_places;` — 배포 없이 지금 방식으로 돌아간다. 서버가 읽은 내용을 잠깐 기억하므로 몇 분 걸릴 수 있다 |
+| 다시 켜기 | 2 → 3 |
+| 표까지 없애기 | `supabase/rollback/018_food_places.sql` 전체를 실행한다. 새 표와 함수만 지운다 |
+
+## 미확인
+
+- 운영 Supabase 에서 2.3MB 를 한 번에 받는지. 별도 Postgres(PGlite)에서는 0.2초 안에 끝났다. 크기나 시간 제한으로 실패하면 아무것도 바뀌지 않으니 메시지를 개발에 전한다.

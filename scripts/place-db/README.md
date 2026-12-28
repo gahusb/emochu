@@ -9,6 +9,7 @@
 | `docker-compose.yml` · `env.example` | NAS 컨테이너 안 — `postgis/postgis:17-3.7`, 포트 15432(LAN IP 에만) |
 | `db.mjs` | 접속 — NAS Postgres 로 옮길 때 여기만 바꾼다 |
 | `food-sources.mjs` · `sync.mjs` · `load-food.mjs` | 동작구 실데이터 — 출처 파일 읽기와 업종 규칙 · 맞추기와 상태 규칙과 멈춤 기준 · 실행 |
+| `export-service.mjs` | 원장 → 서비스가 읽는 표 `wk_food_places`(마이그레이션 `018`). 기본은 미리보기. 실행 순서 = `docs/runbooks/food-places-publish.md` |
 | `fake-data.mjs` · `load-fake.mjs` | 외부 호출 없는 가짜 데이터 생성 · PGlite 적재 · 크기 측정 |
 
 ## 로컬에서 시험 적재
@@ -60,4 +61,4 @@ SELECT relname, n_live_tup, pg_size_pretty(pg_total_relation_size(relid)) FROM p
 ## 하지 않는 것
 
 - 인허가 API 로 자동 수집하지 않는다 — 지금은 받은 CSV 만 넣는다.
-- Vercel(운영 서비스)이 이 DB 를 직접 읽게 열지 않는다. 서비스가 읽는 곳은 미정이다(ADR 0004 「아직 정하지 않은 것」).
+- Vercel(운영 서비스)이 이 DB 를 직접 읽게 열지 않는다. 서비스는 Supabase 의 사본 `wk_food_places` 를 읽는다.
