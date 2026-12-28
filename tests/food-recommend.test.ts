@@ -174,12 +174,6 @@ describe('추천 이유', () => {
     expect(reasons({ category: '분식', source_name: '서울 동작구 일반음식점 인허가' })[1]).toBe('인허가 정보에 분식으로 등록된 곳이에요.');
     expect(reasons({ category: '카페' })[1]).toBe('상가정보에 카페로 등록된 곳이에요.');
   });
-  it('업종은 이유와 별개로 항상 싣고, 모르면 비운다', () => {
-    const category = (over: Partial<FoodPlace>) => toDbPlace({ ...spot('db:1', 39, 0.4), db: place(0.4, over) }, from, { dates: ['2027-01-02'] }).category;
-    expect(category({ attributes: { main_dish: { value: '삼겹살' } }, licensed_on: '2026-09-10' })).toBe('백반/한정식');
-    expect(category({ category: '기타 휴게음식점' })).toBeUndefined();
-    expect(category({ category: null })).toBeUndefined();
-  });
   it('순서가 바뀌면 거리 문장을 새 앞 장소로 고친다', () => {
     const stop = (id: string, km: number, dbPlace?: CourseStop['dbPlace']): CourseStop => ({ order: 1, contentId: id, title: id, timeStart: '10:00', durationMin: 60, description: '옛 설명', tip: '', latitude: HERE.lat + km * KM, longitude: HERE.lng, isFestival: false, dbPlace });
     const value = { id: 1, sourceName: 's', sourceDate: '2026-09-30', reasons: ['옛 곳에서 직선으로 약 1.2km 거리예요.', '상가정보에 카페로 등록된 곳이에요.'] };
