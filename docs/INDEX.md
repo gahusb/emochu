@@ -33,8 +33,8 @@
 |---|---|---|
 | `0001-회사형-부서-구조` | accepted | 8개 부서 · 부서 = 지침서 + 경로 소유 · 기록은 ADR/PRD/런북/run |
 | `0002-장소는-DB에-쌓고-생애주기를-추적` | accepted | 맛집·여행지를 DB 로 관리 · 폐업/신규/인기를 계속 갱신 · 계획은 이 DB 기반 |
-| `0003-재심사-기간-운영-동결` | proposed | 재심사 끝까지 `main`·운영 DB 는 재심사 대응만 |
-| `0004-장소DB-수집은-NAS-재심사-뒤-시작` | accepted | 장소 DB 수집·원장 = NAS · 수집은 재심사 뒤 · 서비스가 읽는 곳은 미정 |
+| `0003-재심사-기간-운영-동결` | rejected | 재심사 미등록(12/28)으로 동결 해제 — 따르지 않는다 |
+| `0004-장소DB-수집은-NAS-재심사-뒤-시작` | accepted | 장소 DB 수집·원장 = NAS · 수집 시작 조건 풀림(12/28) · 서비스가 읽는 곳 = Supabase 읽기용 표(동작구, 12/28) |
 
 ## 요구 — `docs/prds/`
 
@@ -44,6 +44,8 @@
 |---|---|---|
 | `travel-planner` | draft | 주말 코스 → 여행 계획 서비스로 확장 |
 | `place-db` | draft | 전국 맛집·여행지 장소 DB 와 생애주기 관리 |
+| `food-recommend` | active | 맛집 DB 를 관리하고 그 데이터로 식사 자리 추천 · 첫 지역 동작구 |
+| `food-map` | active | 장소 DB 의 음식점 · 카페를 지도와 목록으로 보는 탭 `/food` |
 
 ## 절차 — `docs/runbooks/` · `loops/`
 
@@ -51,6 +53,7 @@
 |---|---|---|
 | `docs/runbooks/work-intake.md` | 매니저 | 요청을 받아 배정 · run 개설 · 검증 · 보고 · 닫기 |
 | `docs/runbooks/orca-departments.md` | 매니저 | Orca 에서 부서 워크트리·에이전트 띄우기 · 일 넘기기 · 결과 합치기 |
+| `docs/runbooks/food-places-publish.md` | 개발 · 박재오 | 맛집 표를 운영에 올리기 · 되돌리기 · 배포 전 AI 확인 |
 | `docs/runbooks/place-freshness.md` (draft) | 데이터 3부서 | 장소가 없어졌는지 · 새로 생겼는지 · 뜨는지 점검 |
 | `loops/tourapi-watch/` | 한국관광데이터 관리 | TourAPI 실호출 감시 · 폐기 예정 경보 |
 | `loops/release-green/` | 개발 | test · lint · build 배포 가능 상태 |
