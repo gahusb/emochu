@@ -2,7 +2,7 @@
 // 새로 나타남 · 사라짐 · 값 바뀜을 place_change 에 남기고, 변화가 비정상적으로 크면 아무것도 바꾸지 않고 멈춘다.
 // 🔴 한 지역의 음식 출처 파일을 모두 함께 넘긴다 — 상가에서 뺀 업종(주점)을 인허가에서도 빼려면 둘이 같이 있어야 한다.
 // 규칙 = docs/runbooks/place-freshness.md 4단계 · food 2026-12-28 노트 ② · 매니저 지시 msg_e3336994d586
-import { CANTEEN, isLicense, roadKey, SAME_PLACE, UNSORTED } from './food-sources.mjs';
+import { CANTEEN, isLicense, MODEL, PUBLIC_ATTRS, roadKey, SAME_PLACE, UNSORTED } from './food-sources.mjs';
 
 // 같은 상가의 좌표가 분기마다 13m 까지 흔들린다(실제 이동은 101m 부터 보였다). 이 거리를 넘어야 「좌표 바뀜」
 export const COORD_MOVE_M = 30;
@@ -94,6 +94,7 @@ async function reserveIds(db, table, n) {
 }
 
 const recKey = (r) => `${r.source} ${r.itemId}`;
+const HELD_NOTE = '상가 업종이 구내식당이고 일반 손님을 받는다는 근거가 없어 추천에서 뺌';
 const samePlaceNote = (e) => `예외로 묶음: ${e.reason}, 확인 ${e.checkedOn}`;
 
 // 예외 목록에 있는데 이미 두 장소로 갈라져 있으면 첫 번째 쪽으로 옮긴다(메모리에서만). 옮긴 것을 돌려준다
@@ -225,8 +226,9 @@ const kindOf = (primary, recs) => [primary, ...recs].map((r) => r.item.kind).fin
  * feeds = readFeed() 결과 + asOf(자료 기준일 YYYY-MM-DD). region = 시군구 코드
  * samePlace = 번호로 적은 묶기 예외(테스트에서만 바꾼다)
  * instant = 즉석판매제조가공업 readFeed() 결과(대조용, 적재하지 않는다)
+ * model = 모범음식점 readFeed() 결과. 이번 명단으로 구내식당을 풀지 정한다. 없으면 DB 에 붙어 있는 지정을 본다
  */
-export async function syncRegion(db, { region, sido, feeds, instant, samePlace = SAME_PLACE }) {
+export async function syncRegion(db, { region, sido, feeds, instant, model, samePlace = SAME_PLACE }) {
   const startedAt = new Date().toISOString();
   const scope = `sigungu:${region}`;
   for (const f of feeds) {
@@ -239,12 +241,12 @@ export async function syncRegion(db, { region, sido, feeds, instant, samePlace =
 
   // 지금 DB 에 있는 것
   const { rows: knownRows } = await db.query(
-    `SELECT s.id::text AS sid, s.source, s.source_item_id AS item_id, s.place_id::text, s.source_as_of::text AS seen, s.raw
+    `SELECT s.id::text AS sid, s.source, s.source_item_id AS item_id, s.place_id::text, p.kind, s.source_as_of::text AS seen, s.raw
      FROM place_source s JOIN place p ON p.id = s.place_id
      WHERE p.region_sigungu = $1 AND s.source = ANY($2::text[]) ORDER BY s.id`, [region, [...feedOf.keys()]]);
   const places = new Map();
   const recs = knownRows.map((k) => {
-    if (!places.has(k.place_id)) places.set(k.place_id, { id: k.place_id, recs: [] });
+    if (!places.has(k.place_id)) places.set(k.place_id, { id: k.place_id, kind: k.kind, recs: [] });
     const feed = feedOf.get(k.source);
     const rec = { sid: k.sid, source: k.source, itemId: k.item_id, place: places.get(k.place_id), item: feed.toItem(k.raw), feed, seen: k.seen, isNew: false };
     rec.hadShopCoord = !isLicense(k.source) && rec.item.x !== null;
@@ -252,6 +254,9 @@ export async function syncRegion(db, { region, sido, feeds, instant, samePlace =
     return rec;
   });
   for (const f of feeds) f.prevAsOf = recs.reduce((max, r) => (r.source === f.catalog.source && r.seen > max ? r.seen : max), '');
+
+  // 지난 점검에서 추천을 막아 둔 구내식당 — 출처는 업종을 아는데 우리가 「음식 미분류」로 둔 곳
+  for (const p of places.values()) p.wasHeld = p.kind === UNSORTED && p.recs.some((r) => r.seen === r.feed.prevAsOf && r.item.kind !== UNSORTED);
 
   const joined = joinSamePlaces(samePlace, places);
   const { fresh, skipped } = assign(feeds, recs, places, samePlace);
@@ -353,6 +358,13 @@ export async function syncRegion(db, { region, sido, feeds, instant, samePlace =
     const canteens = groupBy(feeds.flatMap((f) => f.excludedItems.filter((i) => i.reason === CANTEEN)), (i) => roadKey(i.address));
     const asCanteen = (items) => items.filter((l) => !l.closed && l.kind === '음식점')
       .flatMap((l) => (canteens.get(roadKey(l.address)) ?? []).filter((s) => partlySameName(s.name, l.name)));
+    // 일반 손님을 받는다는 근거가 있는 곳
+    const { rows: proven } = await db.query(
+      `SELECT DISTINCT place_id::text AS id FROM place_attribute WHERE (valid_to IS NULL OR valid_to >= CURRENT_DATE) AND (attr = ANY($1::text[]) OR ($2 AND source = $3))`,
+      [PUBLIC_ATTRS, !model, MODEL.catalog.source]);
+    const provenPlaces = new Set(proven.map((r) => r.id));
+    const designated = new Set([...(model?.items ?? []), ...(model?.excludedItems ?? [])].map((i) => i.licenseId));
+    const isPublic = (p) => provenPlaces.has(p.id) || p.recs.some((r) => isLicense(r.source) && designated.has(r.itemId));
     const rules = {};
     for (const p of everyPlace) {
       const here = p.recs.filter(inFile);
@@ -363,6 +375,8 @@ export async function syncRegion(db, { region, sido, feeds, instant, samePlace =
         hadLicense: p.recs.some((r) => isLicense(r.source)), shopAsOf, licenseAsOf,
         doubt: doubtOf(here.map((r) => r.item)),
       });
+      // 구내식당에서 살린 곳은 근거가 붙기 전에는 「음식 미분류」로 둬 추천에서 뺀다. 상가 목록에서 사라져도 풀지 않는다
+      p.held = !shops.length && (p.wasHeld || asCanteen(licenses).length > 0) && !isPublic(p);
       const key = `${p.verdict.rule}번 ${p.verdict.status}`;
       rules[key] = (rules[key] ?? 0) + 1;
     }
@@ -374,9 +388,9 @@ export async function syncRegion(db, { region, sido, feeds, instant, samePlace =
       p.id = placeIds[i];
       const { source, item, feed } = p.recs[0];
       const at = coordRec(p.recs.filter(inFile))?.item;
-      p.row = { id: p.id, kind: kindOf(p.recs[0], p.recs), name: item.name, address: item.address, lat: at?.lat ?? null, lng: at?.lng ?? null, region_sido: sido, region_sigungu: region,
+      p.row = { id: p.id, kind: p.held ? UNSORTED : kindOf(p.recs[0], p.recs), name: item.name, address: item.address, lat: at?.lat ?? null, lng: at?.lng ?? null, region_sido: sido, region_sigungu: region,
         status: p.verdict.status, last_checked_on: p.verdict.checkedOn ?? null };
-      log(p, source, feed.prevAsOf ? 'created' : 'baseline', null, p.verdict.status, `${p.verdict.why}(${p.recs.map((r) => r.itemId).join(', ')})${p.recs.flatMap((r) => (r.note ? [` · ${r.note}`] : [])).join('')}`);
+      log(p, source, feed.prevAsOf ? 'created' : 'baseline', null, p.verdict.status, `${p.verdict.why}(${p.recs.map((r) => r.itemId).join(', ')})${p.recs.flatMap((r) => (r.note ? [` · ${r.note}`] : [])).join('')}${p.held ? ` · ${HELD_NOTE}` : ''}`);
     });
     await insertRows(db, 'place', `id bigint, kind text, name text, address text, region_sido text, region_sigungu text,
       lat double precision, lng double precision, status text, last_checked_on date`, created.map((p) => p.row));
@@ -411,10 +425,16 @@ export async function syncRegion(db, { region, sido, feeds, instant, samePlace =
       if (r) {
         if (!sameName(row.name, r.item.name)) next.name = r.item.name;
         if (roadKey(row.address) !== roadKey(r.item.address)) next.address = r.item.address;
-        next.kind = kindOf(r, p.recs.filter(inFile));
-        for (const field of ['name', 'address', 'kind']) {
+        for (const field of ['name', 'address']) {
           if (row[field] !== next[field]) log(p, r.source, field, row[field], next[field], `값 바뀜(${r.itemId})`);
         }
+      }
+      const here = p.recs.filter(inFile);
+      if (p.held) next.kind = UNSORTED;
+      else if (r || (p.wasHeld && here.length)) next.kind = kindOf(r ?? here[0], here);
+      if (row.kind !== next.kind) {
+        const why = p.held ? HELD_NOTE : p.wasHeld ? '구내식당 보류를 품 — 일반 손님을 받는다는 근거가 있거나 상가 업종이 바뀜' : `값 바뀜(${r.itemId})`;
+        log(p, r?.source ?? null, 'kind', row.kind, next.kind, why);
       }
       // 있던 좌표는 대표 출처만 고친다(비워 보내면 지우지 않는다). 비어 있으면 좌표가 있는 출처로 채운다
       const at = r && r.item.lat !== null ? r : row.lat === null ? coordRec(p.recs.filter(inFile)) : undefined;

@@ -146,6 +146,9 @@ export const SAME_PLACE = [{
   reason: '상가 「터방내」와 인허가 「터방네」는 주소(흑석로 101-7)가 같고 표기만 다른 한 카페(food 리서치 03aa36c · 매니저 확정)',
   checkedOn: '2026-12-28',
 }];
+// 구내식당에서 살린 곳이 일반 손님을 받는다는 근거로 치는 속성(food 15ff7da). 모범음식점 지정은 MODEL 로 따로 본다.
+// emochu_pick = 직접 고른 목록 · open_to_public = 고르지는 않았지만 인정맛집 · 취재 · 제보 · 직접 확인으로 손님을 받는 것을 안 곳
+export const PUBLIC_ATTRS = ['emochu_pick', 'open_to_public'];
 export const isLicense = (source) => source.startsWith('localdata.food.');
 
 // 파일 하나를 읽는다. 원본 건수(count) = items + excludedItems + 반복 · 빈 값(excluded 에 이유별로)

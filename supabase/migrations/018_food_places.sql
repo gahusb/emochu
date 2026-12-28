@@ -22,7 +22,7 @@ CREATE TABLE public.wk_food_places (
   lng                 double precision,
   region_sigungu      text NOT NULL,             -- 시군구 코드(동작구 11590)
   kind                text NOT NULL,             -- 음식점 · 카페 · 음식 미분류
-  spot_role           text CONSTRAINT wk_food_places_role CHECK (spot_role IN ('restaurant', 'cafe')), -- NULL = 업종을 못 가름, 추천에 쓰지 않는다
+  spot_role           text CONSTRAINT wk_food_places_role CHECK (spot_role IN ('restaurant', 'cafe')), -- NULL = 업종을 못 가름 · 손님을 받는지 모르는 구내식당, 추천에 쓰지 않는다
   status              text NOT NULL CONSTRAINT wk_food_places_status CHECK (status IN ('영업 중', '폐업', '휴업', '미확인', '후보')),
   last_checked_on     date,                      -- 상태를 마지막으로 확인한 날. 모르면 NULL
   category            text,                      -- 업종 이름(상가 소분류명, 없으면 인허가 업태)
