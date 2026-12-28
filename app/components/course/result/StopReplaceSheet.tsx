@@ -10,6 +10,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import { X, Loader2, MapPin } from 'lucide-react';
+import { checkedLabel, type DbPlace } from './dbPlace';
 
 export interface AlternativeSpot {
   contentId: string;
@@ -17,6 +18,7 @@ export interface AlternativeSpot {
   addr1: string;
   imageUrl?: string;
   detourKm: number;
+  dbPlace?: DbPlace;
 }
 
 interface Props {
@@ -170,6 +172,11 @@ export default function StopReplaceSheet({
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-semibold text-ink-1 truncate">{it.title}</p>
                     <p className="text-xs text-ink-3 truncate">{it.addr1}</p>
+                    {it.dbPlace && (
+                      <p className="text-xs text-ink-2 break-keep">
+                        {[it.dbPlace.category, checkedLabel(it.dbPlace)].filter(Boolean).join(' · ')}
+                      </p>
+                    )}
                     <p className="text-xs text-ink-4 mt-0.5">원래 자리에서 {it.detourKm}km</p>
                   </div>
                   {picking === it.contentId && (

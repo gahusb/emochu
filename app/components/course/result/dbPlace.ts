@@ -3,6 +3,8 @@ import type { CourseStop } from '@/lib/weekend-types';
 // shortcut: engineering 8fd9faa 의 lib/weekend-types.ts DbPlace 와 같은 모양, 그 커밋이 main 에 들어오면 지우고 그것을 import 한다.
 export interface DbPlace {
   id: number;
+  /** 업종 이름. 출처에서 알 수 없으면 없다. */
+  category?: string;
   sourceName: string;
   /** 출처 자료의 기준일 (YYYY-MM-DD) */
   sourceDate: string;
