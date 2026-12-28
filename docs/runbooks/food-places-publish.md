@@ -41,6 +41,16 @@ node scripts/place-db/export-service.mjs --project $ref
 
 ## 3. 올리기
 
+먼저 원장 사본을 워크트리 밖에 둔다. 원장은 이 워크트리에만 있어서 워크트리를 지우면 장소 번호까지 사라진다.
+
+```powershell
+$backup = "$HOME\emochu-place-db\$(Get-Date -Format yyyy-MM-dd-HHmm)"
+Copy-Item .place-db\main $backup -Recurse
+node scripts/place-db/export-service.mjs --ledger $backup
+```
+
+마지막 명령의 `원장` 줄이 2번과 같은 행 수면 사본이 온전한 것이다. 그다음 올린다.
+
 ```powershell
 node scripts/place-db/export-service.mjs --project $ref --write
 ```
@@ -79,8 +89,9 @@ SELECT has_table_privilege('anon', 'public.wk_food_places', 'SELECT') AS anon_�
 
 | 하고 싶은 것 | 방법 |
 |---|---|
-| 추천에서 바로 빼기(표는 남김) | SQL Editor 에서 `TRUNCATE public.wk_food_places;` — 배포 없이 지금 방식으로 돌아간다. 서버가 읽은 내용을 잠깐 기억하므로 몇 분 걸릴 수 있다 |
+| 추천에서 바로 빼기(표는 남김) | SQL Editor 에서 `TRUNCATE public.wk_food_places;` — 배포 없이 지금 방식으로 돌아간다. 서버가 읽은 내용을 10분 동안 기억하므로 최대 10분 걸린다 |
 | 다시 켜기 | 2 → 3 |
+| 원장을 잃었을 때 | `$HOME\emochu-place-db` 의 가장 최근 사본을 `.place-db\main` 으로 복사한다. 새로 만들지 않는다 |
 | 표까지 없애기 | `supabase/rollback/018_food_places.sql` 전체를 실행한다. 새 표와 함수만 지운다 |
 
 ## 미확인

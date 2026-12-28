@@ -257,6 +257,9 @@ export interface DbPlace {
   area?: string;
 }
 
+/** 공사 번호가 없고 우리 장소 DB 에만 있는 가게인가. 공사 상세 · 무장애 조회에 쓰면 안 되는 번호다. */
+export const isDbOnly = (contentId: string) => contentId.startsWith('db:');
+
 export interface CourseStop {
   /** 후보의 분류·키워드가 여행일 오행 매칭 규칙에 맞을 때만 true. */
   themeMatched?: boolean;
