@@ -1,6 +1,6 @@
 // 식사 · 카페 자리 고르기 — 장소 DB 가 있는 지역(지금은 동작구)에서만 쓴다.
 // 규칙 = dept/trip-planning/desk 의 departments/trip-planning/specs/2026-12-28-식사-자리-추천-규칙.md ②③④
-// 배점 · 거리는 그 명세(7d57c1e)의 첫 제안값이다. 여기서 따로 고치지 않는다.
+// 배점 · 거리는 그 명세(7124d18)의 첫 제안값이다. 여기서 따로 고치지 않는다.
 import { createHash } from 'node:crypto';
 import { classifySpotRole, facilityBonus, haversineKm, roleSlots, scoreAndRankCandidates, type ScoredSpot } from './weekend-ai';
 import type { FoodPlace } from './food-places';
@@ -92,6 +92,17 @@ const attr = (f: FoodPlace | undefined, name: string, date: string) => {
 /** 박재오가 직접 고른 목록에 있는 가게인가 */
 const isPick = (spot: ScoredSpot, date: string) => attr(spot.db, 'emochu_pick', date) === '고름';
 
+// 업종 규칙(명세 ⑧, 박재오가 바꿀 수 있는 잠정값). 업종 이름이 정확히 같을 때만 본다
+const EVENING_ONLY = ['치킨', '통닭(치킨)'];
+const NEVER_SEATED = ['피자'];
+export const isEvening = (timeStart: string) => minutes(timeStart) >= 17 * 60;
+
+/** 이 끼니에 쓸 수 있는 업종인가. 직접 고른 목록은 가리지 않고, DB 와 안 묶인 공사 식당은 업종을 몰라 가리지 못한다. */
+export function suitsMeal(spot: ScoredSpot, evening: boolean, date: string): boolean {
+  const category = spot.db?.category ?? '';
+  return isPick(spot, date) || !(NEVER_SEATED.includes(category) || (!evening && EVENING_ONLY.includes(category)));
+}
+
 function licensedRecently(f: FoodPlace | undefined, date: string): boolean {
   if (!f?.licensed_on || f.licensed_on > date) return false;
   const since = new Date(`${date}T00:00:00Z`);
@@ -105,8 +116,8 @@ function nearKm(distances: number[]): number {
   return sorted[0] > NEAR_MAX_KM ? sorted[0] + NEAR_KM : Math.min(NEAR_MAX_KM, Math.max(NEAR_KM, sorted[NEAR_COUNT - 1] ?? NEAR_MAX_KM));
 }
 
-const foodScore = (spot: ScoredSpot, km: number, near: number, trip: Trip) =>
-  (km <= near ? 40 : 40 * (MAX_KM - km) / (MAX_KM - near)) + (trip.companion ? facilityBonus(spot, trip.companion) : 0);
+/** 기준점 하나에서 본 동선 점수. 가까운 구간 안은 모두 40, 3km 에서 0. */
+const routeScore = (km: number, near: number) => km > MAX_KM ? 0 : km <= near ? 40 : 40 * (MAX_KM - km) / (MAX_KM - near);
 
 // ─── 추첨 — 가까운 가게가 수십 곳이라 점수로는 못 가른다. 같은 조건이면 언제나 같은 순서다 ───
 
@@ -132,13 +143,18 @@ function rankRole(role: FoodRole, spots: ScoredSpot[], anchors: Point[], trip: T
     if (trip.companion === 'family' && attr(spot.db, 'kids_allowed', trip.dates[0]) === 'false') return [];
     const distances = anchors.map(a => kmTo(spot, a));
     const km = Math.min(...distances);
-    return km <= MAX_KM ? [{ spot, km, anchor: distances.indexOf(km), draw: drawKey(spot, role, trip) }] : [];
+    return km <= MAX_KM ? [{ spot, km, distances, draw: drawKey(spot, role, trip) }] : [];
   });
-  const unsure = (r: Ranked) => Number(r.spot.db?.status === '미확인');
+  const unsure = (r: { spot: ScoredSpot }) => Number(r.spot.db?.status === '미확인');
   const list = kept.some(r => r.spot.db?.status === '영업 중') ? kept.filter(r => !unsure(r)) : kept;
-  const near = nearKm(list.map(r => r.km));
-  return list.map(r => ({ ...r, spot: { ...r.spot, score: foodScore(r.spot, r.km, near, trip) } }))
-    .sort((a, b) => unsure(a) - unsure(b) || b.spot.score - a.spot.score || a.draw - b.draw);
+  // 가까운 구간은 기준점마다 구한다. 하나로 구하면 가게가 몰린 기준점이 구간을 좁혀, 드문 곳에서는 늘 같은 한두 곳이 이긴다.
+  const nears = anchors.map((_, k) => list.length ? nearKm(list.map(r => r.distances[k])) : 0);
+  return list.map(({ distances, ...r }) => {
+    const routes = distances.map((km, k) => routeScore(km, nears[k]));
+    const route = Math.max(...routes);
+    const anchor = routes.reduce((best, score, k) => score === route && (best < 0 || distances[k] < distances[best]) ? k : best, -1);
+    return { ...r, anchor, spot: { ...r.spot, score: route + (trip.companion ? facilityBonus(r.spot, trip.companion) : 0) } };
+  }).sort((a, b) => unsure(a) - unsure(b) || b.spot.score - a.spot.score || a.draw - b.draw);
 }
 
 const kindOf = (spot: ScoredSpot) => spot.db?.category ?? spot.cat3;
@@ -156,18 +172,19 @@ function pickSpread(ranked: Ranked[], n: number): ScoredSpot[] {
   return picked.map(p => p.spot);
 }
 
-function rankFoods(tourFoods: ScoredSpot[], places: FoodPlace[], anchors: Point[], origin: Point, trip: Trip) {
+function rankFoods(tourFoods: ScoredSpot[], places: FoodPlace[], anchors: Point[], origin: Point, trip: Trip, evening: boolean) {
   const { usable, closed, onlyTour } = matchTourFoods(tourFoods, places);
   const taken = new Set(usable.flatMap(s => s.db ? [s.db.id] : []));
   const fromDb = places.flatMap(f => f.lat !== null && f.lng !== null && f.spot_role && (f.status === '영업 중' || f.status === '미확인') && !taken.has(f.id)
     ? [fromPlace({ ...f, lat: f.lat, lng: f.lng, spot_role: f.spot_role }, origin)] : []);
+  const suits = (s: ScoredSpot) => suitsMeal(s, evening, trip.dates[0]);
   const rank = (role: FoodRole) => {
-    const of = (spots: ScoredSpot[]) => spots.filter(s => classifySpotRole(s) === role);
+    const of = (spots: ScoredSpot[]) => spots.filter(s => classifySpotRole(s) === role && suits(s));
     const list = rankRole(role, of([...usable, ...fromDb]), anchors, trip);
     // 그 역할의 DB 가게가 하나도 없을 때만, 동작구인데 공사에만 있는 곳을 쓴다.
     return list.some(r => r.spot.db) ? list : rankRole(role, of([...usable, ...onlyTour]), anchors, trip);
   };
-  return { restaurant: rank('restaurant'), cafe: rank('cafe'), closed, onlyTour };
+  return { restaurant: rank('restaurant'), cafe: rank('cafe'), closed, onlyTour, unsuited: usable.filter(s => !suits(s)) };
 }
 
 // ─── 코스 생성 ───
@@ -175,7 +192,7 @@ function rankFoods(tourFoods: ScoredSpot[], places: FoodPlace[], anchors: Point[
 export interface FoodSelection {
   candidates: ScoredSpot[];
   repairCandidates: ScoredSpot[];
-  /** 거르기를 통과한 DB 가게 전체. 순서가 정해진 뒤 자리를 다시 고를 때만 쓴다(reseatFoods). */
+  /** 거르기를 통과한 DB 가게 전체. 저녁에만 쓰는 업종도 들어 있다. 순서가 정해진 뒤 자리를 다시 고를 때만 쓴다(reseatFoods). */
   foodPool: ScoredSpot[];
   note: string;
 }
@@ -198,13 +215,14 @@ export interface SelectInput {
 
 export function selectWithFoodPlaces(input: SelectInput, now = new Date()): FoodSelection {
   const { ranked, candidates, places, departure, duration } = input;
+  const trip: Trip = { companion: input.companion, duration, dates: getTripDates(duration, input.visitDay, now), feeling: input.feeling, preferences: input.preferences, variant: input.variant };
   const tourFoods = candidates.filter(isFood);
   const others = candidates.filter(s => !isFood(s));
 
   if (!isInsideArea(departure, places) && !ranked.some(inArea)) {
     // 이 코스는 동작구가 아니다. 다만 보완용 목록의 동작구 식당은 DB 로 확인된 곳만 남긴다.
-    const { closed, onlyTour } = matchTourFoods(tourFoods, places);
-    const drop = new Set([...closed, ...onlyTour].map(s => s.contentId));
+    const { usable, closed, onlyTour } = matchTourFoods(tourFoods, places);
+    const drop = new Set([...closed, ...onlyTour, ...usable.filter(s => !suitsMeal(s, false, trip.dates[0]))].map(s => s.contentId));
     return { candidates: ranked, repairCandidates: drop.size ? candidates.filter(s => !drop.has(s.contentId)) : candidates, foodPool: [], note: 'outside' };
   }
 
@@ -214,18 +232,19 @@ export function selectWithFoodPlaces(input: SelectInput, now = new Date()): Food
   const rankedOthers = scoreAndRankCandidates(others, input.preferences, input.companion, duration, input.weather, input.feeling, input.visitDay, input.todayElement);
   const anchorSpots = rankedOthers.slice(0, total - slots.restaurant - slots.cafe);
   const anchors = [departure, ...anchorSpots.map(s => ({ lat: s.latitude, lng: s.longitude }))];
-  const trip: Trip = { companion: input.companion, duration, dates: getTripDates(duration, input.visitDay, now), feeling: input.feeling, preferences: input.preferences, variant: input.variant };
-  const food = rankFoods(tourFoods, places, anchors, departure, trip);
+  // AI 와 보완용 목록은 시각을 모르니 낮에도 되는 곳만 보낸다. 저녁에만 쓰는 업종은 자리 다시 고르기에서 들어온다.
+  const food = rankFoods(tourFoods, places, anchors, departure, trip, false);
+  const evening = rankFoods(tourFoods, places, anchors, departure, trip, true);
 
-  const closedIds = new Set(food.closed.map(s => s.contentId));
-  // 3km 안에 아무 곳도 없으면 그 역할만 지금 방식의 공사 후보를 쓴다. 폐업한 곳은 여기서도 뺀다.
+  const closedIds = new Set([...food.closed, ...food.unsuited].map(s => s.contentId));
+  // 3km 안에 아무 곳도 없으면 그 역할만 지금 방식의 공사 후보를 쓴다. 폐업한 곳과 못 쓰는 업종은 여기서도 뺀다.
   const legacy = (from: ScoredSpot[], role: FoodRole) => from.filter(s => classifySpotRole(s) === role && !closedIds.has(s.contentId));
   const pick = (role: FoodRole) => food[role].length
     ? (role === 'restaurant' ? pickSpread(food.restaurant, slots.restaurant) : food.cafe.slice(0, slots.cafe).map(r => r.spot))
     : legacy(ranked, role).slice(0, slots[role]);
   const spare = (role: FoodRole) => food[role].length ? food[role].slice(0, REPAIR_LIMIT).map(r => r.spot) : legacy(candidates, role);
 
-  const foodPool = [...food.restaurant, ...food.cafe].flatMap(r => r.spot.db ? [r.spot] : []);
+  const foodPool = [...evening.restaurant, ...evening.cafe].flatMap(r => r.spot.db ? [r.spot] : []);
 
   // 직접 고른 목록은 코스에 최대 1곳. 켜진 조건이면 1km 안의 한 곳을 넣고, 나머지 목록 가게는 이 코스의 후보에서 뺀다.
   const picks = [...food.restaurant, ...food.cafe].filter(r => isPick(r.spot, trip.dates[0]));
@@ -249,9 +268,9 @@ export function selectWithFoodPlaces(input: SelectInput, now = new Date()): Food
 }
 
 /** 「바꾸기」 후보. 바꾸려는 자리에서 가까운 순이고, 1km 안의 직접 고른 가게 한 곳만 맨 앞에 둔다. null 이면 지금 방식의 목록을 그대로 쓴다. */
-export function alternativeFoods(tourFoods: ScoredSpot[], role: FoodRole, target: Point, places: FoodPlace[], exclude: Set<string>, trip: Trip): ScoredSpot[] | null {
+export function alternativeFoods(tourFoods: ScoredSpot[], role: FoodRole, target: Point, places: FoodPlace[], exclude: Set<string>, trip: Trip, evening: boolean): ScoredSpot[] | null {
   if (!isInsideArea(target, places)) return null;
-  const list = rankFoods(tourFoods, places, [target], target, trip)[role].filter(({ spot: s }) => !exclude.has(s.contentId) && !(s.db && exclude.has(`db:${s.db.id}`)))
+  const list = rankFoods(tourFoods, places, [target], target, trip, evening)[role].filter(({ spot: s }) => !exclude.has(s.contentId) && !(s.db && exclude.has(`db:${s.db.id}`)))
     .sort((a, b) => a.km - b.km);
   const first = list.find(r => r.km <= PICK_KM && isPick(r.spot, trip.dates[0]));
   return list.length ? (first ? [first, ...list.filter(r => r !== first)] : list).map(r => r.spot) : null;
@@ -274,7 +293,7 @@ export function reseatFoods(stops: CourseStop[], foodPool: ScoredSpot[], departu
     const hasPick = others.some(s => isPick(s, day));
     const weekday = new Date(`${trip.dates[(stop.day ?? 1) - 1]}T00:00:00Z`).getUTCDay();
     const from = prev ? { lat: prev.latitude, lng: prev.longitude } : departure;
-    const usable = foodPool.filter(s => classifySpotRole(s) === role && !taken.has(s.contentId) && !(hasPick && isPick(s, day))
+    const usable = foodPool.filter(s => classifySpotRole(s) === role && suitsMeal(s, isEvening(stop.timeStart), day) && !taken.has(s.contentId) && !(hasPick && isPick(s, day))
       && !s.closedWeekdays?.includes(weekday) && operatingWindowStatus(s.usetime, minutes(stop.timeStart), stop.durationMin) !== 'outside')
       .map(spot => ({ spot, km: kmTo(spot, from) }));
     if (!usable.length) continue;

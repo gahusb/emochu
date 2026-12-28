@@ -143,8 +143,8 @@ describe('점수와 뽑기', () => {
   });
   const firsts = (places: FoodPlace[]) => SEEDS.map(seed => order(places, seed)[0]);
   it('인허가일과 지정은 점수를 바꾸지 않는다. 지정은 뽑힐 몫만 두 배로 키우고, 인허가일은 몫도 그대로다', () => {
-    const plain = place(1.15), known = place(1.25, { licensed_on: '2026-09-10', attributes: { good_price: { value: 'true' }, food_safety_grade: { value: 'true' } } });
-    expect(firsts([plain, known]).every(id => id === `db:${plain.id}`)).toBe(true);                      // 100m 더 멀면 지정이 있어도 뒤다
+    const plain = place(1.15), known = place(1.7, { licensed_on: '2026-09-10', attributes: { good_price: { value: 'true' }, food_safety_grade: { value: 'true' } } });
+    expect(firsts([plain, known]).every(id => id === `db:${plain.id}`)).toBe(true);                      // 가까운 구간 밖이면 지정이 있어도 뒤다
     const wins = (over: Partial<FoodPlace>) => { serial = 1; const a = place(0.1), b = place(0.2, over); return firsts([a, b]).filter(id => id === `db:${b.id}`).length / SEEDS.length; };
     expect(wins({ attributes: { good_price: { value: 'true' } } })).toBeGreaterThan(0.58);                // 기대값 2/3
     expect(wins({ attributes: { good_price: { value: 'true' } } })).toBeLessThan(0.75);
@@ -324,6 +324,46 @@ describe('자리 다시 고르기', () => {
   });
 });
 
+describe('업종 — 치킨은 저녁만, 피자는 뺀다', () => {
+  const chicken = (km: number, over: Partial<FoodPlace> = {}) => place(km, { category: '치킨', ...over }), pizza = (km: number, over: Partial<FoodPlace> = {}) => place(km, { category: '피자', ...over });
+  it('AI 후보와 보완용 목록에는 둘 다 없다. 자리 다시 고르기용 목록에는 치킨만 있다', () => {
+    const list = [chicken(0.01), chicken(0.02, { category: '통닭(치킨)' }), pizza(0.03), place(0.5, { name: '피자치킨나라' })];
+    const out = select(sights, list, { duration: 'full_day' });
+    expect(new Set(foods([...out.candidates, ...out.repairCandidates]))).toEqual(new Set(['db:4']));      // 상호의 글자로는 거르지 않는다
+    expect(foods(out.foodPool).sort()).toEqual(['db:1', 'db:2', 'db:4']);
+  });
+  it('공사 번호로 들어와도 묶인 DB 업종을 본다. 쓸 곳이 없어 공사 후보로 돌아갈 때도 같다', () => {
+    const tour = spot('t1', 39, 0.1, { title: '상도피자', addr1: '서울특별시 동작구 상도로 1' });
+    const out = select([...sights, tour], [pizza(0.1, { name: '상도피자' })]);
+    expect(foods([...out.candidates, ...out.repairCandidates, ...out.foodPool])).toEqual([]);
+  });
+  it('목록에 있는 치킨집 · 피자집은 점심에도 후보다', () => {
+    const list = [chicken(0.1, { attributes: PICK }), place(0.2)];
+    const on = SEEDS.filter(seed => foods(select(sights, list, seed).candidates).includes('db:1'));
+    expect(on.length).toBeGreaterThan(0);
+    serial = 1;
+    expect(foods(select(sights, [pizza(0.1, { attributes: PICK })]).candidates)).toEqual(['db:1']);
+  });
+  it.each([['16:59', 'db:2'], ['17:00', 'db:1']])('%s 자리를 다시 고르면 %s', (timeStart, expected) => {
+    // 앞 장소 바로 옆은 치킨집뿐이고, 밥집은 구간 밖(가장 가까운 가게 + 300m 너머)이다
+    const list = [chicken(-0.4), place(0.1), place(1.5), pizza(-0.5)];
+    const { foodPool } = select(sights, list, { duration: 'full_day' });
+    const here = foodPool.find(s => s.contentId === 'db:3')!;
+    const base = { day: 1, durationMin: 60, description: '', tip: '', isFestival: false };
+    const stops = [{ ...base, order: 1, contentId: 's5', title: '공원', timeStart: '14:00', latitude: sights[5].latitude, longitude: sights[5].longitude, role: 'attraction' },
+      { ...base, order: 2, contentId: here.contentId, title: here.title, timeStart, latitude: here.latitude, longitude: here.longitude, role: 'restaurant' }] as CourseStop[];
+    reseatFoods(stops, foodPool, HERE, { companion: 'solo', duration: 'full_day', dates: ['2027-01-02'] }, '');
+    expect(stops[1].contentId).toBe(expected);
+  });
+  it('가게가 몰린 기준점과 드문 기준점이 함께 있어도, 드문 쪽 둘레의 10곳이 같은 점수를 받는다', () => {
+    const dense = Array.from({ length: 30 }, (_, i) => place(0.005 * i)), sparse = Array.from({ length: 10 }, (_, i) => place(-2.4 - 0.09 * i));
+    const lone = spot('lone', 12, -2.4);
+    const { foodPool } = select([lone], [...dense, ...sparse]);
+    const scores = foodPool.filter(s => s.latitude < HERE.lat - KM).map(s => s.score);
+    expect(scores).toEqual(Array(10).fill(40));
+  });
+});
+
 describe('직접 고른 목록 (가짜 값)', () => {
   const places = () => [...Array.from({ length: 30 }, (_, i) => place(0.01 * i)), ...Array.from({ length: 4 }, (_, i) => place(0.05 * i, { attributes: PICK })), ...Array.from({ length: 6 }, (_, i) => place(0.05 * i, { spot_role: 'cafe', category: '카페', ...(i < 2 ? { attributes: PICK } : {}) }))];
   const picks = (list: { db?: FoodPlace }[]) => new Set(list.flatMap(s => s.db?.attributes.emochu_pick ? [s.db.id] : [])).size;
@@ -373,11 +413,27 @@ describe('장소 바꾸기', () => {
   });
   it('1km 안의 직접 고른 가게 한 곳이 맨 앞이고 나머지는 가까운 순이다', () => {
     const places = [place(0.5), place(0.1), place(0.8, { attributes: PICK }), place(0.9, { attributes: PICK }), place(0.3)];
-    const ids = (list: FoodPlace[]) => alternativeFoods([], 'restaurant', HERE, list, new Set(), { duration: 'full_day', dates: ['2027-01-02'] })!.map(s => s.db!.id);
+    const ids = (list: FoodPlace[]) => alternativeFoods([], 'restaurant', HERE, list, new Set(), { duration: 'full_day', dates: ['2027-01-02'] }, false)!.map(s => s.db!.id);
     expect(ids(places)).toEqual([3, 2, 5, 1, 4]);
     expect(ids([place(0.25), place(1.1, { attributes: PICK }), place(0.5)])).toEqual([6, 8, 7]);       // 1km 밖이면 앞세우지 않는다
   });
+  it('치킨집은 저녁 자리에서만 보이고 피자집은 보이지 않는다. 공사 목록으로 돌아갈 때도 같다', async () => {
+    const shops = [place(0.1, { name: '닭집', category: '치킨' }), place(0.2, { name: '피자집', category: '피자' }), place(0.3)];
+    Object.assign(db, { rows: shops, cap: 1000, error: null });
+    vi.resetModules();
+    const { findAlternatives: find } = await import('@/lib/course-edit');
+    const here = { ...target, contentId: 'x', dbPlace: undefined };
+    const names = async (timeStart: string) => (await find({ ...here, timeStart }, ['x'], { companion: 'solo', visitDates: ['2027-01-02'] })).map(a => a.contentId);
+    tour.list.mockResolvedValue([]);
+    expect(await names('16:59')).toEqual(['db:3']);
+    expect(await names('17:00')).toEqual(['db:1', 'db:3']);
+    // 자리가 300m 밖이면 공사 목록을 쓴다. 묶인 업종은 거기서도 본다
+    tour.list.mockResolvedValue([item('t1', '닭집', 0.1, '서울특별시 동작구'), item('t2', '피자집', 0.2, '서울특별시 동작구'), item('t3', '용산집', 1, '서울특별시 용산구')]);
+    const far = async (timeStart: string) => (await find({ ...here, timeStart, latitude: HERE.lat + 1.2 * KM }, ['x'], { visitDates: ['2027-01-02'] })).map(a => a.contentId);
+    expect(await far('12:00')).toEqual(['t3']);
+    expect(await far('18:00')).toEqual(['t3', 't1']);
+  });
   it('동작구 밖의 자리는 지금처럼 가까운 순서다', () => {
-    expect(alternativeFoods([], 'restaurant', { lat: 37.57, lng: 126.98 }, [place(0)], new Set(), { duration: 'full_day', dates: ['2027-01-02'] })).toBeNull();
+    expect(alternativeFoods([], 'restaurant', { lat: 37.57, lng: 126.98 }, [place(0)], new Set(), { duration: 'full_day', dates: ['2027-01-02'] }, false)).toBeNull();
   });
 });
