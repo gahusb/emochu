@@ -11,9 +11,9 @@ const csv = (cells: string[]) => cells.map((v) => `"${v.replaceAll('"', '""')}"`
 const road = (n: number | string) => `서울특별시 동작구 가상로 ${n}`;
 
 const SHOP_HEADER = '상가업소번호,상호명,지점명,상권업종대분류코드,상권업종소분류코드,상권업종소분류명,시도코드,시군구코드,행정동명,지번주소,도로명주소,경도,위도';
-type Shop = { id: string; name: string; branch?: string; code?: string; gu?: string; at?: string; lat?: string };
-const shopLine = ({ id, name, branch = '', code = 'I20101', gu = DONGJAK, at = road(id), lat = '37.5' }: Shop) =>
-  csv([id, name, branch, code.slice(0, 2), code, '업종', '11', gu, '상도1동', '지번', at, '126.95', lat]);
+type Shop = { id: string; name: string; branch?: string; code?: string; gu?: string; at?: string; lat?: string; lng?: string };
+const shopLine = ({ id, name, branch = '', code = 'I20101', gu = DONGJAK, at = road(id), lat = '37.5', lng = '126.95' }: Shop) =>
+  csv([id, name, branch, code.slice(0, 2), code, '업종', '11', gu, '상도1동', '지번', at, lat && lng, lat]);
 const readShops = (rows: Shop[]) => readFeed(SBIZ, [SHOP_HEADER, ...rows.map(shopLine)], DONGJAK);
 
 const LICENSE_HEADER = '관리번호,인허가일자,영업상태코드,영업상태명,폐업일자,지번주소,도로명주소,사업장명,최종수정일자,업태구분명,좌표정보(X),좌표정보(Y)';
@@ -87,8 +87,8 @@ describe('장소 DB 와 맞추기', () => {
   const all = async <T>(sql: string) => (await db.query<T>(sql)).rows;
   const changes = () => all<{ field: string; from_value: string | null; to_value: string | null; evidence: string }>(
     "SELECT field, from_value, to_value, evidence FROM place_change WHERE field <> 'baseline' ORDER BY id");
-  const place = async (name: string) => (await all<{ status: string; checked: string | null; kind: string; lat: number | null }>(
-    `SELECT status, last_checked_on::text AS checked, kind, lat FROM place WHERE name = '${name}'`))[0];
+  const place = async (name: string) => (await all<{ status: string; checked: string | null; kind: string; lat: number | null; lng: number | null }>(
+    `SELECT status, last_checked_on::text AS checked, kind, lat, lng FROM place WHERE name = '${name}'`))[0];
   const snapshot = () => all('SELECT p.*, s.source_item_id, s.source_as_of, s.raw FROM place p JOIN place_source s ON s.place_id = p.id ORDER BY s.id');
 
   it('첫 적재 상태 — 규칙 1~5', async () => {
@@ -135,18 +135,43 @@ describe('장소 DB 와 맞추기', () => {
 
   it('업태로 못 가른 곳은 적재하되 식사 후보로 나오지 않는다. 상가 업종이 있으면 그쪽을 따른다', async () => {
     await sync({ shop: [{ id: 'S2', name: '밥집', at: road(2) }], license: [{ id: 'L1', name: '모르는집', type: '기타' }, { id: 'L2', name: '밥집', type: '기타', at: road(2) }] });
-    expect(await place('모르는집')).toMatchObject({ kind: '음식 미분류', lat: null });
+    expect(await place('모르는집')).toMatchObject({ kind: '음식 미분류' });
     expect(await place('밥집')).toMatchObject({ kind: '음식점' });
-    await db.query("UPDATE place SET lat = 37.5, lng = 126.95 WHERE name = '모르는집'"); // 좌표를 쓰게 된 뒤에도
     expect(await all("SELECT name, spot_role FROM place_candidate ORDER BY name")).toEqual([{ name: '모르는집', spot_role: null }, { name: '밥집', spot_role: 'restaurant' }]);
   });
 
-  it('인허가만 있는 곳은 좌표를 비우고 원본 좌표만 출처에 남긴다. 상가에 나타나면 채운다', async () => {
-    await sync({ shop: shops(10), license: [...licenses(10), { id: 'L99', name: '새집', at: road(99) }] });
-    expect(await place('새집')).toMatchObject({ lat: null, status: '미확인' });
+  // 지어낸 인허가 좌표(198000, 451000)는 위도 37.5613, 상가 좌표는 따로 적지 않으면 37.5 다
+  it('좌표는 상가가 먼저고, 상가 좌표가 없을 때만 인허가 좌표를 바꿔 채운다', async () => {
+    const input = {
+      shop: [...shops(10), { id: 'S98', name: '좌표없는상가', at: road(98), lat: '' }],
+      license: [...licenses(10), { id: 'L98', name: '좌표없는상가', at: road(98) }, { id: 'L99', name: '새집', at: road(99) }],
+    };
+    await sync(input);
+    expect(await place('가게1')).toMatchObject({ lat: 37.5 });
+    expect((await place('좌표없는상가')).lat).toBeCloseTo(37.5613, 3);
+    expect((await place('새집')).lat).toBeCloseTo(37.5613, 3);
     expect(await all("SELECT coord_x, coord_srs FROM place_source WHERE source_item_id = 'L99'")).toEqual([{ coord_x: 198000, coord_srs: 'EPSG:5174' }]);
-    await sync({ shop: [...shops(10), { id: 'S99', name: '새집', at: road(99) }], license: [...licenses(10), { id: 'L99', name: '새집', at: road(99) }], shopAsOf: '2026-12-31', licenseAsOf: '2027-02-01' });
-    expect(await place('새집')).toMatchObject({ lat: 37.5, status: '영업 중', checked: '2026-12-31' });
+    expect(await sync(input)).toMatchObject({ changes: 0 });
+  });
+
+  it('인허가 좌표를 쓰던 곳에 상가가 붙으면 30m 안이어도 상가 좌표로 바뀐다. 상가가 사라져도 그 좌표를 지킨다', async () => {
+    const license = [...licenses(10), { id: 'L99', name: '새집', at: road(99) }];
+    await sync({ shop: shops(10), license });
+    const { lat, lng } = await place('새집');
+    const near = String(lat! + 0.0001); // 약 11m
+    const withShop = { shop: [...shops(10), { id: 'S99', name: '새집', at: road(99), lat: near, lng: String(lng) }], license, shopAsOf: '2026-12-31', licenseAsOf: '2027-02-01' };
+    expect(await sync(withShop)).toMatchObject({ byField: { coord: 1 } });
+    expect((await place('새집')).lat).toBe(Number(near));
+    expect(await sync({ shop: shops(10), license, shopAsOf: '2027-03-31', licenseAsOf: '2027-04-01' })).not.toMatchObject({ byField: { coord: 1 } });
+    expect((await place('새집')).lat).toBe(Number(near));
+  });
+
+  it('좌표가 비어 있던 기존 장소는 재점검 때 채워진다', async () => {
+    const input = { shop: shops(10), license: [...licenses(10), { id: 'L99', name: '새집', at: road(99) }] };
+    await sync(input);
+    await db.exec("UPDATE place SET lat = NULL, lng = NULL WHERE name = '새집'");
+    expect(await sync(input)).toMatchObject({ changes: 1, byField: { coord: 1 } });
+    expect((await changes())[0]).toMatchObject({ field: 'coord', from_value: null });
   });
 
   it('같은 파일을 다시 넣으면 변화 0건이고, 훑은 기록에는 자료 기준일이 따로 남는다', async () => {

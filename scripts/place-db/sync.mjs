@@ -10,8 +10,8 @@ export const COORD_MOVE_M = 30;
 // 인허가 전체에서 한 주에 닫은 곳이 이보다 많으면 멈추고 본다 — 2026년 가장 많았던 달이 87건(food 노트 ④)
 export const WEEKLY_CLOSURES = 50;
 
-// 인허가 좌표(EPSG:5174)를 바꿔 place.lat/lng 에 쓸지. 매니저 확정 전이라 끈다 — 원본 좌표는 place_source 에 남는다(msg_6a85b4e9a682)
-export const USE_LICENSE_COORDS = false;
+// 인허가 좌표(EPSG:5174)를 WGS84 로 바꿔 place.lat/lng 에 쓴다 — 상가 좌표가 없을 때만(매니저 확정 2026-12-28, 변환 오차 중앙값 2.0m)
+export const USE_LICENSE_COORDS = true;
 
 // 대표 출처 — 이름 · 업종 · 좌표를 읽는 곳. 공사 > 상가 > 인허가(food 12/16 규칙 ②-4), 같으면 폐업 안 한 쪽 · 최근 자료
 export const SET_PRIMARY_SOURCES = `
@@ -183,6 +183,10 @@ function doubtFinder(feeds, instant) {
   };
 }
 
+// 좌표를 읽을 출처 행 — 상가가 먼저, 없으면 인허가. 좌표가 있는 행만 본다
+const located = (recs) => recs.filter((r) => r.item.lat !== null);
+const coordRec = (recs) => located(recs).find((r) => !isLicense(r.source)) ?? located(recs)[0];
+
 // 업종 — 대표 출처가 먼저, 「음식 미분류」면 업종을 아는 다른 출처를 따른다
 const kindOf = (primary, recs) => [primary, ...recs].map((r) => r.item.kind).find((k) => k !== UNSORTED) ?? UNSORTED;
 
@@ -211,6 +215,7 @@ export async function syncRegion(db, { region, sido, feeds, instant }) {
     if (!places.has(k.place_id)) places.set(k.place_id, { id: k.place_id, recs: [] });
     const feed = feedOf.get(k.source);
     const rec = { sid: k.sid, source: k.source, itemId: k.item_id, place: places.get(k.place_id), item: feed.toItem(k.raw), feed, seen: k.seen, isNew: false };
+    rec.hadShopCoord = !isLicense(k.source) && rec.item.x !== null;
     rec.place.recs.push(rec);
     return rec;
   });
@@ -321,7 +326,8 @@ export async function syncRegion(db, { region, sido, feeds, instant }) {
     created.forEach((p, i) => {
       p.id = placeIds[i];
       const { source, item, feed } = p.recs[0];
-      p.row = { id: p.id, kind: kindOf(p.recs[0], p.recs), name: item.name, address: item.address, lat: item.lat, lng: item.lng, region_sido: sido, region_sigungu: region,
+      const at = coordRec(p.recs.filter(inFile))?.item;
+      p.row = { id: p.id, kind: kindOf(p.recs[0], p.recs), name: item.name, address: item.address, lat: at?.lat ?? null, lng: at?.lng ?? null, region_sido: sido, region_sigungu: region,
         status: p.verdict.status, last_checked_on: p.verdict.checkedOn ?? null };
       log(p, source, feed.prevAsOf ? 'created' : 'baseline', null, p.verdict.status, `${p.verdict.why}(${p.recs.map((r) => r.itemId).join(', ')})`);
     });
@@ -362,10 +368,15 @@ export async function syncRegion(db, { region, sido, feeds, instant }) {
         for (const field of ['name', 'address', 'kind']) {
           if (row[field] !== next[field]) log(p, r.source, field, row[field], next[field], `값 바뀜(${r.itemId})`);
         }
-        // 출처가 좌표를 비워 보내면 있던 좌표를 지우지 않는다
-        if (r.item.lat !== null && (row.lat === null || metersBetween(row, r.item) > COORD_MOVE_M)) {
-          Object.assign(next, { lat: r.item.lat, lng: r.item.lng });
-          log(p, r.source, 'coord', row.lat === null ? null : `${row.lat},${row.lng}`, `${next.lat},${next.lng}`, `좌표 바뀜(${r.itemId})`);
+      }
+      // 있던 좌표는 대표 출처만 고친다(비워 보내면 지우지 않는다). 비어 있으면 좌표가 있는 출처로 채운다
+      const at = r && r.item.lat !== null ? r : row.lat === null ? coordRec(p.recs.filter(inFile)) : undefined;
+      if (at) {
+        // 인허가 좌표를 쓰던 곳에 상가 좌표가 생기면 30m 안이어도 상가 것으로 바꾼다
+        const upgraded = !isLicense(at.source) && !p.recs.some((x) => x.hadShopCoord);
+        if (row.lat === null || upgraded || metersBetween(row, at.item) > COORD_MOVE_M) {
+          Object.assign(next, { lat: at.item.lat, lng: at.item.lng });
+          log(p, at.source, 'coord', row.lat === null ? null : `${row.lat},${row.lng}`, `${next.lat},${next.lng}`, `${row.lat === null ? '좌표 채움' : upgraded ? '상가 좌표로 바꿈' : '좌표 바뀜'}(${at.itemId})`);
         }
       }
       if (row.status !== next.status) log(p, null, 'status', row.status, next.status, `${p.verdict.why} — 상가 ${shopAsOf} · 인허가 ${licenseAsOf}`);
